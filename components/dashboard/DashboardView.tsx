@@ -24,7 +24,7 @@ import {
 import { useAppData } from "@/lib/store";
 
 export function DashboardView() {
-  const { now, events, deadlines, tasks, preferences } = useAppData();
+  const { now, events, deadlines, tasks, preferences, notice, dismissNotice } = useAppData();
 
   const today = useMemo(() => eventsOnDay(events, now), [events, now]);
   const free = useMemo(() => freeBlocks(events, now, preferences, now), [events, now, preferences]);
@@ -65,6 +65,15 @@ export function DashboardView() {
           </ButtonLink>
         }
       />
+
+      {notice && (
+        <div role="status" className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-sage-100 px-4 py-3 text-sm text-sage-600">
+          <span>{notice}</span>
+          <button type="button" onClick={dismissNotice} className="font-medium underline underline-offset-4">
+            OK
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Today's schedule */}

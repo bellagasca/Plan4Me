@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { IconCalendar, IconCheck, IconLock, IconTrash } from "@/components/icons";
-import { Button, Card, CardHeader, PageHeader, StageTag, cx } from "@/components/ui/primitives";
+import { Button, ButtonLink, Card, CardHeader, PageHeader, StageTag, cx } from "@/components/ui/primitives";
 import { WEEKDAY_LONG, WEEKDAY_SHORT, WEEK_ORDER, formatHM, parseHM } from "@/lib/dates";
 import { DEFAULT_PREFERENCES, useAppData } from "@/lib/store";
 import type { Preferences, ProtectedBlock, Weekday, WorkoutTime } from "@/lib/types";
@@ -29,9 +29,9 @@ function validate(p: Preferences): string | null {
 }
 
 export function SettingsView() {
-  const { preferences, savePreferences } = useAppData();
+  const { preferences, savePreferences, account } = useAppData();
   const [draft, setDraft] = useState<Preferences>(preferences);
-  const [status, setStatus] = useState<"idle" | "saved">("idle");
+  const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
 
   const [newBlock, setNewBlock] = useState<Omit<ProtectedBlock, "id">>({ label: "", day: 3, start: "18:00", end: "20:00" });
@@ -57,15 +57,21 @@ export function SettingsView() {
     setNewBlock((b) => ({ ...b, label: "" }));
   }
 
-  function onSave() {
+  async function onSave() {
     const problem = validate(draft);
     if (problem) {
       setError(problem);
       return;
     }
     setError(null);
-    savePreferences(draft);
-    setStatus("saved");
+    setStatus("saving");
+    try {
+      await savePreferences(draft);
+      setStatus("saved");
+    } catch (err) {
+      setStatus("idle");
+      setError(`Couldn't save: ${(err as Error).message}`);
+    }
   }
 
   return (
@@ -242,6 +248,24 @@ export function SettingsView() {
         </div>
 
         <div className="space-y-6">
+          <Card className="animate-fade-up">
+            <CardHeader title="Account" />
+            <p className="text-sm text-muted">Signed in as</p>
+            <p className="truncate font-medium" title={account.email}>
+              {account.email}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <ButtonLink href="/update-password" variant="secondary" size="sm">
+                Change password
+              </ButtonLink>
+              <form action="/auth/signout" method="post">
+                <Button type="submit" variant="ghost" size="sm">
+                  Sign out
+                </Button>
+              </form>
+            </div>
+          </Card>
+
           <Card className="animate-fade-up [animation-delay:60ms]">
             <CardHeader title="Google Calendar" icon={<IconCalendar size={18} />} action={<StageTag stage={3} />} />
             <div className="flex items-center gap-2 text-sm">
@@ -266,22 +290,22 @@ export function SettingsView() {
                 <IconCheck size={16} /> Preferences saved
               </p>
             )}
-            <Button onClick={onSave} disabled={!dirty} className="w-full">
-              Save preferences
+            <Button onClick={onSave} disabled={!dirty || status === "saving"} className="w-full">
+              {status === "saving" ? "Saving…" : "Save preferences"}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               className="w-full"
               onClick={() => {
-                setDraft(DEFAULT_PREFERENCES);
+                setDraft({ ...DEFAULT_PREFERENCES, displayName: draft.displayName });
                 setStatus("idle");
                 setError(null);
               }}
             >
               Reset to defaults
             </Button>
-            <p className="text-xs text-muted">Saved in this browser until accounts arrive in Stage 2.</p>
+            <p className="text-xs text-muted">Saved to your account, so they follow you to any device.</p>
           </div>
         </div>
       </div>

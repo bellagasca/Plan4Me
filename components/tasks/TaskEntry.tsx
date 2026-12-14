@@ -40,6 +40,8 @@ export function TaskEntry() {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Task | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
 
   function toggleDay(d: Weekday) {
     setPreferredDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
@@ -57,23 +59,41 @@ export function TaskEntry() {
     setError(null);
   }
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const durationMinutes = hours * 60 + minutes;
     if (!title.trim()) return setError("Give the task a name.");
     if (durationMinutes <= 0) return setError("Set how long it will take.");
     if (deadline && deadline < toISODate(now)) return setError("The deadline is in the past.");
-    const task = addTask({
-      title: title.trim(),
-      durationMinutes,
-      deadline: deadline || undefined,
-      preferredDays,
-      priority,
-      category,
-      notes: notes.trim() || undefined,
-    });
-    setSaved(task);
-    reset();
+    setSaving(true);
+    setError(null);
+    try {
+      const task = await addTask({
+        title: title.trim(),
+        durationMinutes,
+        deadline: deadline || undefined,
+        preferredDays,
+        priority,
+        category,
+        notes: notes.trim() || undefined,
+      });
+      setSaved(task);
+      reset();
+    } catch (err) {
+      setSaved(null);
+      setError(`Couldn't save the task: ${(err as Error).message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onRemove(id: string) {
+    setListError(null);
+    try {
+      await removeTask(id);
+    } catch (err) {
+      setListError(`Couldn't remove the task: ${(err as Error).message}`);
+    }
   }
 
   return (
@@ -252,8 +272,10 @@ export function TaskEntry() {
               )}
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button type="submit">Save task</Button>
-                <p className="text-xs text-muted">Saved in this browser for now. Accounts arrive in Stage 2.</p>
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving…" : "Save task"}
+                </Button>
+                <p className="text-xs text-muted">Saved to your account.</p>
               </div>
             </form>
           </Card>
@@ -262,6 +284,11 @@ export function TaskEntry() {
         {/* Saved tasks */}
         <Card className="h-fit animate-fade-up [animation-delay:160ms]">
           <CardHeader title="Waiting to be scheduled" />
+          {listError && (
+            <p role="alert" className="mb-3 text-sm text-rose-600">
+              {listError}
+            </p>
+          )}
           {tasks.length === 0 ? (
             <EmptyState>Tasks you save appear here.</EmptyState>
           ) : (
@@ -281,7 +308,7 @@ export function TaskEntry() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => removeTask(t.id)}
+                    onClick={() => onRemove(t.id)}
                     aria-label={`Remove ${t.title}`}
                     className="rounded-lg p-1.5 text-faint opacity-100 transition hover:bg-rose-100 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
                   >

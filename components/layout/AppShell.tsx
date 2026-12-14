@@ -14,7 +14,7 @@ const NAV = [
   { href: "/settings", label: "Settings", short: "Settings", Icon: IconSliders },
 ];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ email, children }: { email: string; children: React.ReactNode }) {
   const pathname = usePathname();
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
@@ -41,9 +41,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
-        <div className="mt-auto rounded-2xl bg-gradient-to-br from-mist-50 to-lilac-50 p-4 text-xs leading-relaxed text-muted ring-1 ring-line">
-          <p className="font-semibold text-ink">Preview mode</p>
-          <p className="mt-1">You&apos;re seeing sample calendar data. Google Calendar connects in Stage 3.</p>
+        <div className="mt-auto space-y-3">
+          <div className="rounded-2xl bg-gradient-to-br from-mist-50 to-lilac-50 p-4 text-xs leading-relaxed text-muted ring-1 ring-line">
+            <p className="font-semibold text-ink">Sample calendar</p>
+            <p className="mt-1">Events are examples until Google Calendar connects in Stage 3. Your tasks and settings are saved to your account.</p>
+          </div>
+          <div className="flex items-center gap-3 rounded-2xl px-2 py-1">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-lilac-100 text-xs font-semibold uppercase text-lilac-700">
+              {email.slice(0, 1) || "?"}
+            </span>
+            <p className="min-w-0 flex-1 truncate text-xs text-muted" title={email}>
+              {email}
+            </p>
+          </div>
+          <form action="/auth/signout" method="post">
+            <button type="submit" className="w-full rounded-xl px-3 py-2 text-left text-sm text-muted transition-colors hover:bg-stone-100 hover:text-ink">
+              Sign out
+            </button>
+          </form>
         </div>
       </aside>
 

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { IconArrowRight, IconCalendar, IconCheck, IconHand, IconLeaf, IconLock, IconSparkle } from "@/components/icons";
 import { Logo } from "@/components/layout/Logo";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -117,8 +118,11 @@ export default function HomePage() {
           <a href="#how" className="hidden rounded-full px-4 py-2 text-sm text-muted transition-colors hover:text-ink sm:inline-flex">
             How it works
           </a>
-          <ButtonLink href="/dashboard" variant="secondary" size="sm">
-            Open dashboard
+          <Link href="/login" className="rounded-full px-4 py-2 text-sm text-muted transition-colors hover:text-ink">
+            Sign in
+          </Link>
+          <ButtonLink href="/signup" size="sm">
+            Get started
           </ButtonLink>
         </nav>
       </header>
@@ -138,11 +142,11 @@ export default function HomePage() {
               moment for each one, leaving room for breaks, rest and life.
             </p>
             <div className="mt-9 flex flex-wrap gap-3">
-              <ButtonLink href="/dashboard">
-                Open the dashboard <IconArrowRight size={16} />
+              <ButtonLink href="/signup">
+                Get started free <IconArrowRight size={16} />
               </ButtonLink>
-              <ButtonLink href="/tasks/new" variant="secondary">
-                Add a task
+              <ButtonLink href="/login" variant="secondary">
+                Sign in
               </ButtonLink>
             </div>
           </div>

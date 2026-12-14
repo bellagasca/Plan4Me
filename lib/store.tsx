@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * Stage 1 app state. Tasks and preferences are saved in this browser
- * (localStorage) so the forms genuinely work before accounts exist.
- * Stage 2 moves both into Supabase, tied to the signed-in user.
+ * App state for a signed-in user. Tasks and preferences are saved to the
+ * user's account in Supabase (row level security keeps each user's data private).
+ * Calendar events are still sample data until Google Calendar connects in Stage 3.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { generateSampleDeadlines, generateSampleEvents } from "./sample-data";
-import type { CalendarEvent, Deadline, Preferences, Task } from "./types";
+import { createClient } from "./supabase/client";
+import type { CalendarEvent, Category, Deadline, Preferences, Priority, Task, Weekday } from "./types";
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  displayName: "Bella",
+  displayName: "",
   wakeTime: "07:30",
   bedTime: "23:00",
   workStart: "09:00",
@@ -20,93 +21,254 @@ export const DEFAULT_PREFERENCES: Preferences = {
   maxFocusHours: 6,
   freeTimeGoalMinutes: 120,
   studyDays: [1, 2, 3, 4, 0],
-  protectedBlocks: [{ id: "pb1", label: "Sunday reset", day: 0, start: "09:00", end: "12:00" }],
+  protectedBlocks: [],
 };
 
-const PREFS_KEY = "plan4me.preferences.v1";
-const TASKS_KEY = "plan4me.tasks.v1";
+/** Stage 1 kept these in the browser. They're moved into the account once, then removed. */
+const LEGACY_PREFS_KEY = "plan4me.preferences.v1";
+const LEGACY_TASKS_KEY = "plan4me.tasks.v1";
 
-function readJSON<T>(key: string, fallback: T): T {
+interface TaskRow {
+  id: string;
+  title: string;
+  duration_minutes: number;
+  deadline: string | null;
+  preferred_days: number[] | null;
+  priority: Priority;
+  category: Category;
+  notes: string | null;
+  created_at: string;
+}
+
+const TASK_COLUMNS = "id,title,duration_minutes,deadline,preferred_days,priority,category,notes,created_at";
+
+function rowToTask(r: TaskRow): Task {
+  return {
+    id: r.id,
+    title: r.title,
+    durationMinutes: r.duration_minutes,
+    deadline: r.deadline ?? undefined,
+    preferredDays: (r.preferred_days ?? []) as Weekday[],
+    priority: r.priority,
+    category: r.category,
+    notes: r.notes ?? undefined,
+    createdAt: r.created_at,
+  };
+}
+
+function taskToRow(t: Omit<Task, "id" | "createdAt">) {
+  return {
+    title: t.title,
+    duration_minutes: t.durationMinutes,
+    deadline: t.deadline ?? null,
+    preferred_days: t.preferredDays,
+    priority: t.priority,
+    category: t.category,
+    notes: t.notes ?? null,
+  };
+}
+
+/** Preferences are stored as JSON; the display name has its own column. */
+function splitPreferences(p: Preferences) {
+  const { displayName, ...rest } = p;
+  return { display_name: displayName.trim() || null, preferences: rest };
+}
+
+function readLegacy<T>(key: string): T | null {
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-function writeJSON(key: string, value: unknown) {
+function clearLegacy() {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.removeItem(LEGACY_TASKS_KEY);
+    window.localStorage.removeItem(LEGACY_PREFS_KEY);
   } catch {
-    // Storage can be unavailable (private mode, quota). The app keeps working in memory.
+    // Storage unavailable: nothing to clear.
   }
+}
+
+export interface Account {
+  id: string;
+  email: string;
 }
 
 interface AppData {
   now: Date;
+  account: Account;
   events: CalendarEvent[];
   deadlines: Deadline[];
   tasks: Task[];
   preferences: Preferences;
-  addTask: (task: Omit<Task, "id" | "createdAt">) => Task;
-  removeTask: (id: string) => void;
-  savePreferences: (prefs: Preferences) => void;
+  /** One-time message, e.g. after moving browser-saved tasks into the account. */
+  notice: string | null;
+  dismissNotice: () => void;
+  addTask: (task: Omit<Task, "id" | "createdAt">) => Promise<Task>;
+  removeTask: (id: string) => Promise<void>;
+  savePreferences: (prefs: Preferences) => Promise<void>;
   isSampleData: true;
 }
 
 const AppDataContext = createContext<AppData | null>(null);
 
-export function AppDataProvider({ children }: { children: React.ReactNode }) {
+type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready" };
+
+export function AppDataProvider({ account, children }: { account: Account; children: React.ReactNode }) {
+  const supabase = useMemo(() => createClient(), []);
   // Dates depend on the visitor's clock and time zone, so nothing renders
-  // until we're in the browser. This avoids server/client mismatches.
+  // until we're in the browser.
   const [now, setNow] = useState<Date | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
+  const [load, setLoad] = useState<LoadState>({ status: "loading" });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setNow(new Date());
-    setTasks(readJSON<Task[]>(TASKS_KEY, []));
-    setPreferences({ ...DEFAULT_PREFERENCES, ...readJSON<Partial<Preferences>>(PREFS_KEY, {}) });
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadAccount() {
+      setLoad({ status: "loading" });
+      const [profileRes, tasksRes] = await Promise.all([
+        supabase.from("profiles").select("display_name,preferences").eq("id", account.id).maybeSingle(),
+        supabase.from("tasks").select(TASK_COLUMNS).order("created_at", { ascending: false }),
+      ]);
+      if (cancelled) return;
+      if (profileRes.error || tasksRes.error) {
+        setLoad({ status: "error", message: (profileRes.error ?? tasksRes.error)!.message });
+        return;
+      }
+
+      let profile = profileRes.data as { display_name: string | null; preferences: Partial<Preferences> } | null;
+      if (!profile) {
+        // Accounts created before the profile trigger existed: create the row now.
+        const created = await supabase
+          .from("profiles")
+          .insert({ id: account.id })
+          .select("display_name,preferences")
+          .single();
+        if (cancelled) return;
+        if (created.error) {
+          setLoad({ status: "error", message: created.error.message });
+          return;
+        }
+        profile = created.data as typeof profile;
+      }
+
+      let prefs: Preferences = {
+        ...DEFAULT_PREFERENCES,
+        ...(profile?.preferences ?? {}),
+        displayName: profile?.display_name ?? "",
+      };
+      let loadedTasks = ((tasksRes.data ?? []) as TaskRow[]).map(rowToTask);
+
+      // One-time move of anything saved in this browser during Stage 1.
+      const legacyTasks = readLegacy<Task[]>(LEGACY_TASKS_KEY) ?? [];
+      const legacyPrefs = readLegacy<Partial<Preferences>>(LEGACY_PREFS_KEY);
+      const messages: string[] = [];
+      if (legacyTasks.length) {
+        const moved = await supabase
+          .from("tasks")
+          .insert(legacyTasks.map(taskToRow))
+          .select(TASK_COLUMNS);
+        if (!moved.error) {
+          loadedTasks = [...((moved.data ?? []) as TaskRow[]).map(rowToTask), ...loadedTasks];
+          messages.push(`${legacyTasks.length} task${legacyTasks.length === 1 ? "" : "s"}`);
+        }
+      }
+      const prefsEmpty = !profile?.preferences || Object.keys(profile.preferences).length === 0;
+      if (legacyPrefs && prefsEmpty) {
+        const merged: Preferences = { ...prefs, ...legacyPrefs, displayName: prefs.displayName || legacyPrefs.displayName || "" };
+        const saved = await supabase.from("profiles").update(splitPreferences(merged)).eq("id", account.id);
+        if (!saved.error) {
+          prefs = merged;
+          messages.push("your preferences");
+        }
+      }
+      if (legacyTasks.length || legacyPrefs) clearLegacy();
+      if (cancelled) return;
+
+      setPreferences(prefs);
+      setTasks(loadedTasks);
+      if (messages.length) setNotice(`Moved ${messages.join(" and ")} from this browser into your account.`);
+      setLoad({ status: "ready" });
+    }
+    loadAccount();
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase, account.id, attempt]);
 
   const today = now ? now.toDateString() : "";
   // Regenerate sample data only when the date changes, not every minute.
   const events = useMemo(() => (today ? generateSampleEvents(new Date(today)) : []), [today]);
   const deadlines = useMemo(() => (today ? generateSampleDeadlines(new Date(today)) : []), [today]);
 
-  const addTask = useCallback((input: Omit<Task, "id" | "createdAt">) => {
-    const task: Task = {
-      ...input,
-      id: `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
-    };
-    setTasks((prev) => {
-      const next = [task, ...prev];
-      writeJSON(TASKS_KEY, next);
-      return next;
-    });
-    return task;
-  }, []);
+  const addTask = useCallback(
+    async (input: Omit<Task, "id" | "createdAt">) => {
+      const { data, error } = await supabase.from("tasks").insert(taskToRow(input)).select(TASK_COLUMNS).single();
+      if (error) throw new Error(error.message);
+      const task = rowToTask(data as TaskRow);
+      setTasks((prev) => [task, ...prev]);
+      return task;
+    },
+    [supabase],
+  );
 
-  const removeTask = useCallback((id: string) => {
-    setTasks((prev) => {
-      const next = prev.filter((t) => t.id !== id);
-      writeJSON(TASKS_KEY, next);
-      return next;
-    });
-  }, []);
+  const removeTask = useCallback(
+    async (id: string) => {
+      let removed: Task | undefined;
+      setTasks((prev) => {
+        removed = prev.find((t) => t.id === id);
+        return prev.filter((t) => t.id !== id);
+      });
+      const { error } = await supabase.from("tasks").delete().eq("id", id);
+      if (error) {
+        // Put it back so the list matches what's really saved.
+        if (removed) setTasks((prev) => [removed!, ...prev].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+        throw new Error(error.message);
+      }
+    },
+    [supabase],
+  );
 
-  const savePreferences = useCallback((prefs: Preferences) => {
-    setPreferences(prefs);
-    writeJSON(PREFS_KEY, prefs);
-  }, []);
+  const savePreferences = useCallback(
+    async (prefs: Preferences) => {
+      const { error } = await supabase.from("profiles").update(splitPreferences(prefs)).eq("id", account.id);
+      if (error) throw new Error(error.message);
+      setPreferences(prefs);
+    },
+    [supabase, account.id],
+  );
 
-  if (!now) {
+  if (load.status === "error") {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center" aria-busy="true">
+      <div className="mx-auto mt-16 max-w-md rounded-[var(--radius-card)] border border-line bg-paper p-6 text-center shadow-[var(--shadow-soft)]">
+        <p className="font-semibold">We couldn&apos;t load your account.</p>
+        <p className="mt-2 text-sm text-muted">{load.message}</p>
+        <button
+          type="button"
+          onClick={() => setAttempt((a) => a + 1)}
+          className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-cream"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (!now || load.status === "loading") {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center" aria-busy="true" aria-label="Loading your account">
         <div className="h-2 w-24 overflow-hidden rounded-full bg-lilac-100">
           <div className="h-full w-1/2 animate-pulse rounded-full bg-lilac-300" />
         </div>
@@ -116,7 +278,20 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AppDataContext.Provider
-      value={{ now, events, deadlines, tasks, preferences, addTask, removeTask, savePreferences, isSampleData: true }}
+      value={{
+        now,
+        account,
+        events,
+        deadlines,
+        tasks,
+        preferences,
+        notice,
+        dismissNotice: () => setNotice(null),
+        addTask,
+        removeTask,
+        savePreferences,
+        isSampleData: true,
+      }}
     >
       {children}
     </AppDataContext.Provider>

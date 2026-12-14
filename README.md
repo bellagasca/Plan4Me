@@ -9,8 +9,8 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 | Stage | What it adds | Status |
 | --- | --- | --- |
 | 1 | Visual website and all main pages, using sample calendar data | ✅ Done |
-| 2 | Authentication and user accounts (Supabase) | Next |
-| 3 | Sign in with Google, connect Google Calendar, import real events | |
+| 2 | Authentication and user accounts (Supabase) | ✅ Done |
+| 3 | Sign in with Google, connect Google Calendar, import real events | Next |
 | 4 | Plain-language task entry (AI) and the scheduling engine | |
 | 5 | Approve suggestions, create events in Google Calendar, rescheduling with approval | |
 | 6 | Full testing and launch prep on Vercel | |
@@ -24,10 +24,20 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 - **Assistant** (`/assistant`) shows your waiting tasks, how the assistant decides, and an example of the recommendation layout (clearly labeled).
 - **Settings** (`/settings`) with working hours, wake-up and bedtime, workout time, breaks, daily maximum, free time to protect, study days and protected personal time. Saved settings change the dashboard's free-time calculation.
 
-### Honest limits in Stage 1
+### What Stage 2 adds
+
+- **Accounts**: sign up (with email confirmation), sign in, sign out, forgot password and change password.
+- **Protected pages**: the dashboard, calendar, tasks, assistant and settings need you to be signed in. Visitors who aren't are sent to the sign-in page and back again afterwards.
+- **Saved to your account**: tasks and preferences live in Supabase, so they follow you to any device. Anything saved in the browser during Stage 1 is moved into the account the first time you sign in.
+- **Privacy by design**: row level security means each person can only read or change their own rows. Signed-out visitors can't read anything.
+
+### Database
+
+Tables live in Supabase (`profiles` and `tasks`). The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
+
+### Still to come
 
 - Calendar events are **sample data**, and every app page says so.
-- Tasks and settings are saved **in your browser** (localStorage) until accounts arrive in Stage 2.
 - Plain-language understanding, "Find a time", Approve/Reject and "Connect Google Calendar" are visibly **disabled and labeled with their stage**. No button pretends to work.
 
 ## Run it locally
@@ -50,7 +60,14 @@ Other commands: `npm run build` (production build), `npm run typecheck`.
 
 Every push to `main` then updates the live site, and other branches get preview links.
 
-Stage 1 needs no environment variables.
+Environment variables needed (Project → Settings → Environment Variables):
+
+| Name | Where to find it |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → your project → Connect |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → your project → Settings → API Keys (starts with `sb_publishable_`) |
+
+In Supabase → Authentication → URL Configuration, the Site URL is the live site and the redirect URLs include `https://plan4-me.vercel.app/**` and `http://localhost:3000/**`.
 
 ## Keys and secrets
 
@@ -62,14 +79,19 @@ Stage 1 needs no environment variables.
 app/
   layout.tsx, globals.css     fonts and the design theme
   page.tsx                    public homepage
+  (auth)/                     sign in, sign up, forgot and update password
+  auth/callback, auth/signout email-link and sign-out handlers
   (app)/                      app pages with the shared sidebar
     dashboard/ calendar/ tasks/new/ assistant/ settings/
 components/
   layout/  calendar/  dashboard/  tasks/  assistant/  settings/  ui/  icons.tsx
+proxy.ts            keeps the sign-in session fresh and guards app pages
+supabase/migrations/  database tables and security rules
 lib/
+  supabase/         Supabase clients for the browser, server and proxy
   types.ts          shared data types
   dates.ts          date helpers
   availability.ts   free-time math (the base of the Stage 4 engine)
   sample-data.ts    Stage 1 sample events (removed in Stage 3)
-  store.tsx         Stage 1 browser storage (moves to Supabase in Stage 2)
+  store.tsx         loads and saves the signed-in user's tasks and preferences
 ```
