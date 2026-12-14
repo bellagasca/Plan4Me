@@ -1,149 +1,309 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 import { IconCheck, IconClock, IconSparkle, IconX } from "@/components/icons";
 import { Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, StageTag, cx } from "@/components/ui/primitives";
 import { CATEGORY_STYLES } from "@/lib/categories";
-import { formatDuration, fromISODate, relativeDay } from "@/lib/dates";
+import { formatDuration, formatRange, fromISODate, isSameDay, relativeDay } from "@/lib/dates";
+import { describeSessions, suggestTimes, type Session, type Suggestion } from "@/lib/engine/schedule";
 import { useAppData } from "@/lib/store";
+import type { Task } from "@/lib/types";
 
-/** The assistant's decision steps, with the build stage that switches each one on. */
-const PIPELINE: { step: string; stage: number; ready?: boolean }[] = [
-  { step: "Read your existing calendar", stage: 3 },
-  { step: "Mark unavailable times, including protected personal time", stage: 1, ready: true },
-  { step: "Find open stretches, keeping your break buffer", stage: 1, ready: true },
-  { step: "Fit the task's duration before its deadline", stage: 4 },
-  { step: "Apply your preferences: working hours, workout time, study days, daily limit", stage: 4 },
-  { step: "Rank the options and explain the best one", stage: 4 },
-  { step: "Show you the recommendation", stage: 4 },
-  { step: "Let you approve or reject it", stage: 5 },
-  { step: "Add approved events to Google Calendar", stage: 5 },
+const PIPELINE: { step: string; stage?: number }[] = [
+  { step: "Read your calendar (your connected calendar, or the sample)" },
+  { step: "Mark busy times, including protected personal time" },
+  { step: "Find open stretches, keeping your break before and after commitments" },
+  { step: "Fit the task's length before its deadline, on the days you picked" },
+  { step: "Apply your preferences: working hours, workout time, study days, daily limit, free time" },
+  { step: "Rank the options and explain the best ones" },
+  { step: "Let you approve or say no; approved times go on your Plan4Me calendar" },
+  { step: "Open your Google Calendar pre-filled to save it there", stage: 5 },
 ];
 
-const EXAMPLE_OPTIONS = [
-  {
-    when: "Thursday · 12:00 – 2:00 PM",
-    why: "Your longest open stretch before Thursday's deadline. Leaves a break after your seminar and before office hours, and keeps your evening free.",
-    best: true,
-  },
-  { when: "Wednesday · 10:45 AM – 12:45 PM", why: "Fits, but starts right after Accounting with no break." },
-  { when: "Tuesday · 7:15 – 9:15 PM", why: "Fits, but follows soccer practice, when focus is usually lower." },
-];
+function TaskLine({ t, now }: { t: Task; now: Date }) {
+  return (
+    <p className="text-xs text-muted">
+      {formatDuration(t.durationMinutes)}
+      {t.deadline ? ` · due ${relativeDay(fromISODate(t.deadline), now)}` : " · no deadline"}
+      {t.priority !== "medium" ? ` · ${t.priority} priority` : ""}
+    </p>
+  );
+}
 
 export function AssistantView() {
-  const { now, tasks } = useAppData();
+  const { now, tasks, events, preferences, plannedBlocks, approveTimes, unscheduleTask, isSampleData } = useAppData();
+  const waiting = tasks.filter((t) => t.status !== "scheduled");
+  const planned = tasks.filter((t) => t.status === "scheduled");
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [rejected, setRejected] = useState<Record<string, Session[]>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [justApproved, setJustApproved] = useState<string | null>(null);
+
+  // Open a task straight from "Save and find a time" (?task=…).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("task");
+    if (id) setSelectedId(id);
+  }, []);
+
+  const selected = tasks.find((t) => t.id === selectedId && t.status !== "scheduled") ?? null;
+
+  const result = useMemo(
+    () =>
+      selected
+        ? suggestTimes({ task: selected, events, prefs: preferences, now, rejected: rejected[selected.id] ?? [] })
+        : null,
+    [selected, events, preferences, now, rejected],
+  );
+
+  async function approve(task: Task, s: Suggestion) {
+    setBusyId(s.id);
+    setError(null);
+    try {
+      await approveTimes(task.id, s.sessions);
+      setJustApproved(`“${task.title}” is planned for ${describeSessions(s, now).join(" and ")}.`);
+      setSelectedId(null);
+    } catch (e) {
+      setError(`Couldn't save that time: ${(e as Error).message}`);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function rejectAll(task: Task, shown: Suggestion[]) {
+    setRejected((r) => ({ ...r, [task.id]: [...(r[task.id] ?? []), ...shown.flatMap((s) => s.sessions)] }));
+  }
+
+  async function unschedule(task: Task) {
+    setBusyId(task.id);
+    setError(null);
+    try {
+      await unscheduleTask(task.id);
+      setJustApproved(null);
+    } catch (e) {
+      setError(`Couldn't remove it from your plan: ${(e as Error).message}`);
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <>
       <PageHeader
         eyebrow="AI Scheduling Assistant"
         title="Let it find the time"
-        description="The assistant checks your real calendar and your preferences, then suggests a time and tells you why. Nothing is added until you approve it."
+        description="Pick a task and the assistant checks your calendar and preferences, then suggests the best times and explains why. Nothing is planned until you approve it."
       />
+
+      {justApproved && (
+        <div role="status" className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-sage-100 px-4 py-3 text-sm text-sage-600">
+          <span className="flex items-center gap-2">
+            <IconCheck size={16} /> {justApproved}
+          </span>
+          <Link href="/calendar" className="shrink-0 font-medium underline underline-offset-4">
+            See calendar
+          </Link>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="mb-6 rounded-2xl bg-rose-100 px-4 py-3 text-sm text-rose-600">
+          {error}
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.35fr]">
         <div className="space-y-6">
           <Card className="animate-fade-up">
-            <CardHeader title="Tasks waiting" icon={<IconClock size={18} />} action={<span className="text-sm text-muted">{tasks.length}</span>} />
-            {tasks.length === 0 ? (
+            <CardHeader title="Waiting for a time" icon={<IconClock size={18} />} action={<span className="text-sm text-muted">{waiting.length}</span>} />
+            {waiting.length === 0 ? (
               <EmptyState>
-                <p>No tasks yet.</p>
+                <p>Nothing waiting.</p>
                 <ButtonLink href="/tasks/new" size="sm" className="mt-3">
                   Add a task
                 </ButtonLink>
               </EmptyState>
             ) : (
               <ul className="space-y-2">
-                {tasks.map((t) => (
-                  <li key={t.id} className="flex items-center gap-3 rounded-2xl border border-line p-3">
-                    <span className={cx("h-8 w-1 shrink-0 rounded-full", CATEGORY_STYLES[t.category].dot)} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{t.title}</p>
-                      <p className="text-xs text-muted">
-                        {formatDuration(t.durationMinutes)}
-                        {t.deadline ? ` · due ${relativeDay(fromISODate(t.deadline), now)}` : " · no deadline"}
-                      </p>
-                    </div>
-                    <Button variant="secondary" size="sm" disabled title="Available in Stage 4" className="shrink-0 px-3 py-1.5 text-xs">
-                      Find a time
-                    </Button>
+                {waiting.map((t) => (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(t.id);
+                        setJustApproved(null);
+                      }}
+                      aria-pressed={selected?.id === t.id}
+                      className={cx(
+                        "flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-all duration-200",
+                        selected?.id === t.id ? "border-lilac-300 bg-lilac-50" : "border-line hover:border-lilac-300",
+                      )}
+                    >
+                      <span className={cx("h-8 w-1 shrink-0 rounded-full", CATEGORY_STYLES[t.category].dot)} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{t.title}</span>
+                        <TaskLine t={t} now={now} />
+                      </span>
+                      <span className="shrink-0 text-xs font-medium text-lilac-700">{selected?.id === t.id ? "Selected" : "Find a time"}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="mt-4 text-xs text-muted">
-              <StageTag stage={4} className="mr-1.5" /> “Find a time” switches on with the scheduling engine.
-            </p>
           </Card>
 
-          <Card className="animate-fade-up [animation-delay:80ms]">
-            <CardHeader title="How it decides" icon={<IconSparkle size={18} />} />
-            <ol className="space-y-3">
-              {PIPELINE.map(({ step, stage, ready }, i) => (
-                <li key={step} className="flex items-start gap-3 text-sm">
-                  <span
-                    className={cx(
-                      "grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.7rem] font-semibold",
-                      ready ? "bg-sage-100 text-sage-600" : "bg-stone-100 text-muted",
-                    )}
-                  >
-                    {ready ? <IconCheck size={13} /> : i + 1}
-                  </span>
-                  <span className="flex-1 pt-0.5">{step}</span>
-                  <span className={cx("shrink-0 pt-0.5 text-[0.7rem] font-medium", ready ? "text-sage-600" : "text-faint")}>
-                    {ready ? "Built" : `Stage ${stage}`}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="mt-5 rounded-2xl bg-mist-50 p-3 text-xs leading-relaxed text-mist-700">
-              The AI only reads your request. Every suggested time comes from the availability check, so it can never invent a free slot.
-            </p>
-          </Card>
+          {planned.length > 0 && (
+            <Card className="animate-fade-up [animation-delay:60ms]">
+              <CardHeader title="Planned" icon={<IconCheck size={18} />} />
+              <ul className="space-y-3">
+                {planned.map((t) => {
+                  const blocks = plannedBlocks.filter((b) => b.taskId === t.id);
+                  return (
+                    <li key={t.id} className="rounded-2xl border border-line p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium">{t.title}</p>
+                          {blocks.map((b) => (
+                            <p key={b.id} className="text-xs text-muted">
+                              {isSameDay(b.start, now) ? "Today" : relativeDay(b.start, now)} · {formatRange(b.start, b.end)}
+                            </p>
+                          ))}
+                        </div>
+                        <Button variant="ghost" size="sm" disabled={busyId === t.id} onClick={() => unschedule(t)} className="shrink-0 px-3 py-1.5 text-xs">
+                          Remove from plan
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
         </div>
 
-        {/* Example of the recommendation layout */}
-        <Card className="h-fit animate-fade-up [animation-delay:160ms]">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-peach-100 px-3 py-1 text-xs font-semibold text-peach-600">Example layout · not based on your tasks</span>
-            <StageTag stage={4} />
-          </div>
-          <p className="text-sm text-muted">You asked for</p>
-          <h2 className="mt-1 font-display text-2xl tracking-tight">Study for accounting · 2 hours · by Thursday</h2>
+        <div className="space-y-6">
+          {selected && result ? (
+            <Card className="animate-fade-up">
+              <p className="text-sm text-muted">Finding time for</p>
+              <h2 className="mt-1 font-display text-2xl tracking-tight">{selected.title}</h2>
+              <TaskLine t={selected} now={now} />
+              {isSampleData && (
+                <p className="mt-3 rounded-xl bg-peach-100/70 px-3 py-2 text-xs text-peach-600">
+                  These times are based on the sample calendar.{" "}
+                  <Link href="/settings#calendar" className="font-medium underline underline-offset-4">
+                    Connect your calendar
+                  </Link>{" "}
+                  for real suggestions.
+                </p>
+              )}
 
-          <ol className="mt-6 space-y-3">
-            {EXAMPLE_OPTIONS.map((o, i) => (
-              <li
-                key={o.when}
-                className={cx(
-                  "rounded-2xl border p-4 transition-colors",
-                  o.best ? "border-lilac-300 bg-lilac-50" : "border-line bg-paper",
-                )}
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-semibold">{o.when}</p>
-                  {o.best ? (
-                    <span className="flex items-center gap-1 rounded-full bg-lilac-600 px-2.5 py-0.5 text-xs font-medium text-white">
-                      <IconSparkle size={12} /> Best fit
-                    </span>
-                  ) : (
-                    <span className="text-xs text-faint">Option {i + 1}</span>
-                  )}
+              {result.problem ? (
+                <div className="mt-6 rounded-2xl bg-peach-100/70 p-4 text-sm text-peach-600">
+                  <p className="font-medium">No time found.</p>
+                  <p className="mt-1">{result.problem}</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <ButtonLink href="/settings" variant="secondary" size="sm">
+                      Preferences
+                    </ButtonLink>
+                    {(rejected[selected.id]?.length ?? 0) > 0 && (
+                      <Button variant="ghost" size="sm" onClick={() => setRejected((r) => ({ ...r, [selected.id]: [] }))}>
+                        Show the times I skipped again
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted">{o.why}</p>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Button disabled title="Available in Stage 5">
-              <IconCheck size={16} /> Approve and add to calendar
-            </Button>
-            <Button variant="secondary" disabled title="Available in Stage 5">
-              <IconX size={16} /> Not this time
-            </Button>
-          </div>
-          <p className="mt-3 text-xs text-muted">Approving and adding to Google Calendar switch on in Stage 5.</p>
-        </Card>
+              ) : (
+                <>
+                  <ol className="mt-6 space-y-3">
+                    {result.suggestions.map((s, i) => (
+                      <li
+                        key={s.id}
+                        className={cx("rounded-2xl border p-4 transition-colors", i === 0 ? "border-lilac-300 bg-lilac-50" : "border-line bg-paper")}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            {s.sessions.length === 1 ? (
+                              <p className="font-semibold">{s.headline}</p>
+                            ) : (
+                              <>
+                                <p className="font-semibold">{s.headline}</p>
+                                {describeSessions(s, now).map((line) => (
+                                  <p key={line} className="text-sm">
+                                    {line}
+                                  </p>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                          {i === 0 ? (
+                            <span className="flex shrink-0 items-center gap-1 rounded-full bg-lilac-600 px-2.5 py-0.5 text-xs font-medium text-white">
+                              <IconSparkle size={12} /> Best fit
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-xs text-faint">Option {i + 1}</span>
+                          )}
+                        </div>
+                        <ul className="mt-2 space-y-1 text-sm text-muted">
+                          {s.reasons.map((r) => (
+                            <li key={r} className="flex gap-2">
+                              <IconCheck size={14} className="mt-0.5 shrink-0 text-sage-600" /> {r}
+                            </li>
+                          ))}
+                          {s.cautions.map((c) => (
+                            <li key={c} className="flex gap-2 text-peach-600">
+                              <span className="w-3.5 shrink-0 text-center">!</span> {c}
+                            </li>
+                          ))}
+                        </ul>
+                        <Button
+                          className="mt-3"
+                          size="sm"
+                          variant={i === 0 ? "primary" : "secondary"}
+                          disabled={busyId !== null}
+                          onClick={() => approve(selected, s)}
+                        >
+                          <IconCheck size={14} /> {busyId === s.id ? "Saving…" : "Approve this time"}
+                        </Button>
+                      </li>
+                    ))}
+                  </ol>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => rejectAll(selected, result.suggestions)}>
+                      <IconX size={14} /> None of these, show other times
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedId(null)}>
+                      Not now
+                    </Button>
+                  </div>
+                </>
+              )}
+            </Card>
+          ) : (
+            <Card className="animate-fade-up">
+              <CardHeader title="How it decides" icon={<IconSparkle size={18} />} />
+              <ol className="space-y-3">
+                {PIPELINE.map(({ step, stage }, i) => (
+                  <li key={step} className="flex items-start gap-3 text-sm">
+                    <span
+                      className={cx(
+                        "grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.7rem] font-semibold",
+                        stage ? "bg-stone-100 text-muted" : "bg-sage-100 text-sage-600",
+                      )}
+                    >
+                      {stage ? i + 1 : <IconCheck size={13} />}
+                    </span>
+                    <span className="flex-1 pt-0.5">{step}</span>
+                    {stage && <StageTag stage={stage} className="mt-0.5 shrink-0" />}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-5 rounded-2xl bg-mist-50 p-3 text-xs leading-relaxed text-mist-700">
+                Every suggestion comes from the open times on your calendar, so it can never land on something you already have. Pick a task on the left to start.
+              </p>
+            </Card>
+          )}
+        </div>
       </div>
     </>
   );

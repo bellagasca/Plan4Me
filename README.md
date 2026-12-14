@@ -11,8 +11,8 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 | 1 | Visual website and all main pages, using sample calendar data | ✅ Done |
 | 2 | Authentication and user accounts (Supabase) | ✅ Done |
 | 3 | Connect your calendar (Google or Apple private link), import real events | ✅ Done |
-| 4 | Plain-language task entry (AI) and the scheduling engine | Next |
-| 5 | Approve suggestions, add them to your calendar (one click), rescheduling with approval | |
+| 4 | Plain-language task entry and the scheduling engine (free, no AI service) | ✅ Done |
+| 5 | Add approved times to your calendar (one click), rescheduling with approval | Next |
 | 6 | Full testing and launch prep on Vercel | |
 
 ### What works in Stage 1
@@ -40,14 +40,20 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 - **Security**: the link is encrypted (AES-256-GCM) before it's saved. The key exists only in Vercel, so neither the database nor the browser ever sees the link in plain text. Only Google, iCloud and Outlook addresses are accepted.
 - **Limit by design**: a private link is read-only, so approved suggestions will open your calendar pre-filled for a one-click save (Stage 5) rather than being added silently.
 
+### What Stage 4 adds
+
+- **Just say it**: type a request like "I need three hours to finish my research paper by Sunday" and Plan4Me fills in the task (name, length, deadline, days, priority, category) for you to check. It's a free, rule-based reader (`lib/nlp/parse-task.ts`, 34 tests), not a paid AI service, and anything it guessed is flagged.
+- **Scheduling engine** (`lib/engine/schedule.ts`, 27 tests): finds real open times from your calendar and ranks them using your breaks, working hours, workout time, study days, daily workload limit, free time to keep, deadline and priority. It explains each suggestion, splits long tasks into sessions when no single opening fits, and says plainly when nothing fits and why. A 480-task stress test found zero clashes with existing commitments.
+- **Approve or say no**: approve a suggestion and it goes on your Plan4Me calendar (marked ✦) and counts as busy for later suggestions. "None of these" shows different times; "Remove from plan" undoes it.
+
 ### Database
 
-Tables live in Supabase (`profiles` and `tasks`). The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
+Tables live in Supabase (`profiles`, `tasks`, `calendar_connections`, `scheduled_blocks`). The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
 
 ### Still to come
 
 - Until a calendar is connected, a **sample calendar** is shown with a banner saying so.
-- Plain-language understanding, "Find a time", Approve/Reject and "Connect Google Calendar" are visibly **disabled and labeled with their stage**. No button pretends to work.
+- Adding approved times to Google Calendar and automatic rescheduling arrive in Stage 5 and are labeled as such.
 
 ## Run it locally
 
@@ -103,6 +109,8 @@ lib/
   dates.ts          date helpers
   availability.ts   free-time math (the base of the Stage 4 engine)
   ical/             reads calendar feeds: time zones, repeats, exceptions (tested)
+  nlp/              reads plain-language task requests (tested)
+  engine/           the scheduling engine (tested)
   server/           server-only code: encryption, feed download, auth helper
   sample-data.ts    sample calendar shown before you connect your own
   store.tsx         loads and saves the signed-in user's tasks and preferences

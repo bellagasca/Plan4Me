@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconCheck, IconSparkle, IconTrash } from "@/components/icons";
-import { Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, StageTag, cx } from "@/components/ui/primitives";
+import { Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, cx } from "@/components/ui/primitives";
 import { CATEGORIES, CATEGORY_STYLES } from "@/lib/categories";
 import { WEEKDAY_SHORT, WEEK_ORDER, formatDuration, fromISODate, relativeDay, toISODate } from "@/lib/dates";
+import { parseTaskRequest, type TaskDraft } from "@/lib/nlp/parse-task";
 import { useAppData } from "@/lib/store";
 import type { Category, Priority, Task, Weekday } from "@/lib/types";
 
@@ -28,7 +30,10 @@ const labelCls = "mb-1.5 block text-sm font-medium text-ink";
 
 export function TaskEntry() {
   const { now, tasks, addTask, removeTask } = useAppData();
+  const router = useRouter();
   const [request, setRequest] = useState("");
+  const [draft, setDraft] = useState<TaskDraft | null>(null);
+  const [findAfterSave, setFindAfterSave] = useState(true);
 
   const [title, setTitle] = useState("");
   const [hours, setHours] = useState(1);
@@ -42,6 +47,23 @@ export function TaskEntry() {
   const [saved, setSaved] = useState<Task | null>(null);
   const [saving, setSaving] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+
+  /** Reads the typed request and fills in the form below for review. */
+  function understand() {
+    if (!request.trim()) return;
+    const d = parseTaskRequest(request, now);
+    setDraft(d);
+    setTitle(d.title);
+    setHours(Math.min(8, Math.floor(d.durationMinutes / 60)));
+    setMinutes([0, 15, 30, 45].reduce((best, m) => (Math.abs(m - (d.durationMinutes % 60)) < Math.abs(best - (d.durationMinutes % 60)) ? m : best), 0));
+    setDeadline(d.deadline ?? "");
+    setPreferredDays(d.preferredDays);
+    setPriority(d.priority);
+    setCategory(d.category);
+    setSaved(null);
+    setError(null);
+    window.setTimeout(() => document.getElementById("title")?.focus(), 50);
+  }
 
   function toggleDay(d: Weekday) {
     setPreferredDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
@@ -78,7 +100,10 @@ export function TaskEntry() {
         notes: notes.trim() || undefined,
       });
       setSaved(task);
+      setDraft(null);
+      setRequest("");
       reset();
+      if (findAfterSave) router.push(`/assistant?task=${task.id}`);
     } catch (err) {
       setSaved(null);
       setError(`Couldn't save the task: ${(err as Error).message}`);
@@ -108,7 +133,7 @@ export function TaskEntry() {
         <div className="space-y-6">
           {/* Conversational entry */}
           <Card className="animate-fade-up">
-            <CardHeader title="Just say it" icon={<IconSparkle size={18} />} action={<StageTag stage={4} />} />
+            <CardHeader title="Just say it" icon={<IconSparkle size={18} />} />
             <label htmlFor="request" className="sr-only">
               Describe your task
             </label>
@@ -117,6 +142,12 @@ export function TaskEntry() {
               rows={3}
               value={request}
               onChange={(e) => setRequest(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  understand();
+                }
+              }}
               placeholder="e.g. I need three hours to finish my research paper by Sunday."
               className={cx(inputCls, "resize-none text-base")}
             />
@@ -125,26 +156,46 @@ export function TaskEntry() {
                 <button
                   key={ex}
                   type="button"
-                  onClick={() => setRequest(ex)}
+                  onClick={() => {
+                    setRequest(ex);
+                    setDraft(null);
+                  }}
                   className="rounded-full border border-line bg-paper px-3 py-1.5 text-left text-xs text-muted transition-colors hover:border-lilac-300 hover:text-ink"
                 >
                   {ex}
                 </button>
               ))}
             </div>
-            <div className="mt-5 flex flex-col gap-3 rounded-2xl bg-lilac-50 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-lilac-700">
-                Understanding plain-language requests is switched on in Stage 4. Until then, use the form below. It saves your task right away.
-              </p>
-              <Button disabled className="shrink-0" title="Available in Stage 4">
-                Understand request
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button onClick={understand} disabled={!request.trim()}>
+                Read my request
               </Button>
+              <p className="text-xs text-muted">Fills in the details below for you to check.</p>
             </div>
+            {draft && (
+              <div role="status" className="mt-5 rounded-2xl bg-lilac-50 p-4 text-sm ring-1 ring-lilac-100">
+                <p className="font-semibold text-lilac-700">Here&apos;s what I understood: “{draft.title}”</p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {draft.understood.map((u) => (
+                    <li key={u} className="rounded-full bg-paper px-3 py-1 text-xs text-ink ring-1 ring-line">
+                      {u}
+                    </li>
+                  ))}
+                </ul>
+                {draft.guessed.length > 0 && (
+                  <ul className="mt-3 space-y-1 text-xs text-peach-600">
+                    {draft.guessed.map((g) => (
+                      <li key={g}>• {g}. Change it below if that&apos;s not right.</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </Card>
 
           {/* Manual form */}
           <Card className="animate-fade-up [animation-delay:80ms]">
-            <CardHeader title="Enter details" />
+            <CardHeader title={draft ? "Check the details" : "Enter details"} />
             {saved && (
               <div role="status" className="mb-5 flex flex-col gap-3 rounded-2xl bg-sage-100 p-4 text-sm text-sage-600 sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2 font-medium">
@@ -273,9 +324,17 @@ export function TaskEntry() {
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button type="submit" disabled={saving}>
-                  {saving ? "Saving…" : "Save task"}
+                  {saving ? "Saving…" : findAfterSave ? "Save and find a time" : "Save task"}
                 </Button>
-                <p className="text-xs text-muted">Saved to your account.</p>
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={findAfterSave}
+                    onChange={(e) => setFindAfterSave(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--color-lilac-600)]"
+                  />
+                  Find a time right after saving
+                </label>
               </div>
             </form>
           </Card>
@@ -283,7 +342,7 @@ export function TaskEntry() {
 
         {/* Saved tasks */}
         <Card className="h-fit animate-fade-up [animation-delay:160ms]">
-          <CardHeader title="Waiting to be scheduled" />
+          <CardHeader title="Your tasks" />
           {listError && (
             <p role="alert" className="mb-3 text-sm text-rose-600">
               {listError}
@@ -299,6 +358,7 @@ export function TaskEntry() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium">{t.title}</p>
                     <p className="text-xs text-muted">
+                      {t.status === "scheduled" && <span className="font-medium text-lilac-700">Planned · </span>}
                       {formatDuration(t.durationMinutes)} · {t.priority} priority
                       {t.deadline ? ` · due ${relativeDay(fromISODate(t.deadline), now)}` : ""}
                     </p>

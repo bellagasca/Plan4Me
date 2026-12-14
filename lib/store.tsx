@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { addDays, fromISODate, startOfWeek } from "./dates";
 import { generateSampleDeadlines, generateSampleEvents } from "./sample-data";
 import { createClient } from "./supabase/client";
-import type { CalendarEvent, Category, Deadline, Preferences, Priority, Task, Weekday } from "./types";
+import type { CalendarEvent, Category, Deadline, PlannedBlock, Preferences, Priority, Task, TaskStatus, Weekday } from "./types";
 
 export const DEFAULT_PREFERENCES: Preferences = {
   displayName: "",
@@ -39,10 +39,19 @@ interface TaskRow {
   priority: Priority;
   category: Category;
   notes: string | null;
+  status: TaskStatus;
   created_at: string;
 }
 
-const TASK_COLUMNS = "id,title,duration_minutes,deadline,preferred_days,priority,category,notes,created_at";
+const TASK_COLUMNS = "id,title,duration_minutes,deadline,preferred_days,priority,category,notes,status,created_at";
+
+interface BlockRow {
+  id: string;
+  task_id: string;
+  starts_at: string;
+  ends_at: string;
+}
+const rowToBlock = (r: BlockRow): PlannedBlock => ({ id: r.id, taskId: r.task_id, start: new Date(r.starts_at), end: new Date(r.ends_at) });
 
 function rowToTask(r: TaskRow): Task {
   return {
@@ -54,11 +63,12 @@ function rowToTask(r: TaskRow): Task {
     priority: r.priority,
     category: r.category,
     notes: r.notes ?? undefined,
+    status: r.status ?? "unscheduled",
     createdAt: r.created_at,
   };
 }
 
-function taskToRow(t: Omit<Task, "id" | "createdAt">) {
+function taskToRow(t: Omit<Task, "id" | "createdAt" | "status">) {
   return {
     title: t.title,
     duration_minutes: t.durationMinutes,
@@ -157,7 +167,13 @@ interface AppData {
   /** One-time message, e.g. after moving browser-saved tasks into the account. */
   notice: string | null;
   dismissNotice: () => void;
-  addTask: (task: Omit<Task, "id" | "createdAt">) => Promise<Task>;
+  addTask: (task: Omit<Task, "id" | "createdAt" | "status">) => Promise<Task>;
+  /** Approved times for tasks. */
+  plannedBlocks: PlannedBlock[];
+  /** Calendar events only (no Plan4Me blocks). */
+  calendarEvents: CalendarEvent[];
+  approveTimes: (taskId: string, sessions: { start: Date; end: Date }[]) => Promise<void>;
+  unscheduleTask: (taskId: string) => Promise<void>;
   removeTask: (id: string) => Promise<void>;
   savePreferences: (prefs: Preferences) => Promise<void>;
   /** True when events shown are the built-in sample, not the user's calendar. */
@@ -174,6 +190,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
   // until we're in the browser.
   const [now, setNow] = useState<Date | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [plannedBlocks, setPlannedBlocks] = useState<PlannedBlock[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(DEFAULT_PREFERENCES);
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
@@ -194,10 +211,11 @@ export function AppDataProvider({ account, children }: { account: Account; child
     let cancelled = false;
     async function loadAccount() {
       setLoad({ status: "loading" });
-      const [profileRes, tasksRes, calendarRes] = await Promise.all([
+      const [profileRes, tasksRes, calendarRes, blocksRes] = await Promise.all([
         supabase.from("profiles").select("display_name,preferences").eq("id", account.id).maybeSingle(),
         supabase.from("tasks").select(TASK_COLUMNS).order("created_at", { ascending: false }),
         fetch("/api/calendar", { cache: "no-store" }).catch(() => null),
+        supabase.from("scheduled_blocks").select("id,task_id,starts_at,ends_at").order("starts_at"),
       ]);
       if (cancelled) return;
       if (profileRes.error || tasksRes.error) {
@@ -235,7 +253,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
       if (legacyTasks.length) {
         const moved = await supabase
           .from("tasks")
-          .insert(legacyTasks.map(taskToRow))
+          .insert(legacyTasks.map((t) => taskToRow(t)))
           .select(TASK_COLUMNS);
         if (!moved.error) {
           loadedTasks = [...((moved.data ?? []) as TaskRow[]).map(rowToTask), ...loadedTasks];
@@ -261,6 +279,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
 
       setPreferences(prefs);
       setTasks(loadedTasks);
+      setPlannedBlocks(((blocksRes?.data ?? []) as BlockRow[]).map(rowToBlock));
       if (messages.length) setNotice(`Moved ${messages.join(" and ")} from this browser into your account.`);
       setLoad({ status: "ready" });
     }
@@ -351,14 +370,26 @@ export function AppDataProvider({ account, children }: { account: Account; child
 
   // Sample events only when no calendar is connected.
   const sampleEvents = useMemo(() => (today && !connectedSource ? generateSampleEvents(new Date(today)) : []), [today, connectedSource]);
-  const events = connectedSource ? realEvents : sampleEvents;
+  const calendarEvents = connectedSource ? realEvents : sampleEvents;
+
+  // Approved Plan4Me times show on the calendar and count as busy for the scheduler.
+  const events = useMemo(() => {
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const planned: CalendarEvent[] = plannedBlocks
+      .filter((b) => byId.has(b.taskId))
+      .map((b) => {
+        const t = byId.get(b.taskId)!;
+        return { id: `plan-${b.id}`, title: t.title, start: b.start, end: b.end, category: t.category, source: "plan4me" as const, busy: true };
+      });
+    return [...calendarEvents, ...planned];
+  }, [calendarEvents, plannedBlocks, tasks]);
   const deadlines = useMemo(
     () => (today && !connectedSource ? generateSampleDeadlines(new Date(today)) : []),
     [today, connectedSource],
   );
 
   const addTask = useCallback(
-    async (input: Omit<Task, "id" | "createdAt">) => {
+    async (input: Omit<Task, "id" | "createdAt" | "status">) => {
       const { data, error } = await supabase.from("tasks").insert(taskToRow(input)).select(TASK_COLUMNS).single();
       if (error) throw new Error(error.message);
       const task = rowToTask(data as TaskRow);
@@ -381,6 +412,33 @@ export function AppDataProvider({ account, children }: { account: Account; child
         if (removed) setTasks((prev) => [removed!, ...prev].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
         throw new Error(error.message);
       }
+    },
+    [supabase],
+  );
+
+  const approveTimes = useCallback(
+    async (taskId: string, sessions: { start: Date; end: Date }[]) => {
+      const { data, error } = await supabase
+        .from("scheduled_blocks")
+        .insert(sessions.map((s) => ({ task_id: taskId, starts_at: s.start.toISOString(), ends_at: s.end.toISOString() })))
+        .select("id,task_id,starts_at,ends_at");
+      if (error) throw new Error(error.message);
+      const upd = await supabase.from("tasks").update({ status: "scheduled" }).eq("id", taskId);
+      if (upd.error) throw new Error(upd.error.message);
+      setPlannedBlocks((prev) => [...prev, ...((data ?? []) as BlockRow[]).map(rowToBlock)].sort((a, b) => a.start.getTime() - b.start.getTime()));
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: "scheduled" } : t)));
+    },
+    [supabase],
+  );
+
+  const unscheduleTask = useCallback(
+    async (taskId: string) => {
+      const del = await supabase.from("scheduled_blocks").delete().eq("task_id", taskId);
+      if (del.error) throw new Error(del.error.message);
+      const upd = await supabase.from("tasks").update({ status: "unscheduled" }).eq("id", taskId);
+      if (upd.error) throw new Error(upd.error.message);
+      setPlannedBlocks((prev) => prev.filter((b) => b.taskId !== taskId));
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: "unscheduled" } : t)));
     },
     [supabase],
   );
@@ -439,6 +497,10 @@ export function AppDataProvider({ account, children }: { account: Account; child
         dismissNotice: () => setNotice(null),
         addTask,
         removeTask,
+        plannedBlocks,
+        calendarEvents,
+        approveTimes,
+        unscheduleTask,
         savePreferences,
         isSampleData: !connectedSource,
       }}

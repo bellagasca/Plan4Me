@@ -32,8 +32,11 @@ export interface Deadline {
 
 export type Priority = "low" | "medium" | "high";
 
+export type TaskStatus = "unscheduled" | "scheduled" | "done";
+
 export interface Task {
   id: string;
+  status: TaskStatus;
   title: string;
   durationMinutes: number;
   /** yyyy-mm-dd, local time. Optional: some tasks just need to happen "this week". */
@@ -43,6 +46,14 @@ export interface Task {
   category: Category;
   notes?: string;
   createdAt: string;
+}
+
+/** An approved time for a task (a task may have several sessions). */
+export interface PlannedBlock {
+  id: string;
+  taskId: string;
+  start: Date;
+  end: Date;
 }
 
 export type WorkoutTime = "morning" | "midday" | "evening" | "any";

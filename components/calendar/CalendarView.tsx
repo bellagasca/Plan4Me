@@ -60,7 +60,7 @@ export function CalendarView() {
             ? "Showing a sample calendar. Connect your own in Settings to see your real events."
             : calendarSyncing
               ? "Updating from your calendar…"
-              : `Your events${calendar.connected && calendar.calendarName ? ` from ${calendar.calendarName}` : ""}. Tasks you approve will appear here from Stage 4.`
+              : `Your events${calendar.connected && calendar.calendarName ? ` from ${calendar.calendarName}` : ""}, plus the times you've approved in Plan4Me (✦).`
         }
       />
 
@@ -102,6 +102,10 @@ export function CalendarView() {
             {EVENT_STYLES[c].label}
           </span>
         ))}
+        <span className="inline-flex items-center gap-2 text-xs text-muted">
+          <span className="h-2.5 w-2.5 rounded-full ring-2 ring-lilac-300" />
+          Planned by Plan4Me
+        </span>
         {!isSampleData && (
           <span className="inline-flex items-center gap-2 text-xs text-muted">
             <span className="h-2.5 w-2.5 rounded-full border border-dashed border-mist-600" />
@@ -222,11 +226,15 @@ function TimeGrid({ days, now, events }: { days: Date[]; now: Date; events: Cale
                           pos.cols > 1 ? "px-1.5" : "px-2.5",
                           style.block,
                           e.busy === false && "border border-dashed opacity-70",
+                          e.source === "plan4me" && "ring-2 ring-lilac-300 ring-inset",
                         )}
                         style={{ top: top + 1, height: h, left: `calc(${pos.col * width}% + ${pos.cols > 1 ? 2 : 4}px)`, width: `calc(${width}% - ${pos.cols > 1 ? 3 : 8}px)` }}
                         title={`${e.title} · ${formatRange(e.start, e.end)}`}
                       >
-                        <p className="truncate text-xs font-semibold leading-tight">{e.title}</p>
+                        <p className="truncate text-xs font-semibold leading-tight">
+                          {e.source === "plan4me" && <span className="mr-1 text-lilac-700">✦</span>}
+                          {e.title}
+                        </p>
                         {h > 34 && <p className="mt-0.5 truncate text-[0.68rem] opacity-80">{formatRange(e.start, e.end)}</p>}
                         {!isWeek && e.location && h > 50 && <p className="truncate text-[0.68rem] opacity-70">{e.location}</p>}
                       </div>

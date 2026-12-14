@@ -24,7 +24,8 @@ import {
 import { useAppData } from "@/lib/store";
 
 export function DashboardView() {
-  const { now, events, deadlines, tasks, preferences, notice, dismissNotice } = useAppData();
+  const { now, events, deadlines, tasks: allTasks, preferences, notice, dismissNotice } = useAppData();
+  const tasks = allTasks.filter((t) => t.status !== "scheduled");
 
   const today = useMemo(() => eventsOnDay(events, now), [events, now]);
   const todayAllDay = useMemo(() => allDayEventsOn(events, now), [events, now]);
@@ -43,12 +44,12 @@ export function DashboardView() {
     const fromSample = deadlines
       .filter((d) => d.due >= startOfDay(now))
       .map((d) => ({ id: d.id, title: d.title, due: d.due, category: d.category, mine: false }));
-    const fromTasks = tasks
+    const fromTasks = allTasks
       .filter((t) => t.deadline)
       .map((t) => ({ id: t.id, title: t.title, due: fromISODate(t.deadline!), category: t.category, mine: true }))
       .filter((d) => d.due >= startOfDay(now));
     return [...fromSample, ...fromTasks].sort((a, b) => a.due.getTime() - b.due.getTime()).slice(0, 5);
-  }, [deadlines, tasks, now]);
+  }, [deadlines, allTasks, now]);
 
   return (
     <>
@@ -116,7 +117,10 @@ export function DashboardView() {
                     <span className="w-16 shrink-0 text-xs tabular-nums text-muted sm:w-24 sm:text-sm">{formatTime(e.start)}</span>
                     <span className={cx("h-9 w-1 shrink-0 rounded-full", EVENT_STYLES[e.category].dot, e.busy === false && "opacity-40")} />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{e.title}</p>
+                      <p className="truncate font-medium">
+                        {e.source === "plan4me" && <span className="mr-1 text-lilac-600">✦</span>}
+                        {e.title}
+                      </p>
                       <p className="text-xs text-muted">
                         {formatRange(e.start, e.end)}
                         {e.location ? ` · ${e.location}` : ""}
