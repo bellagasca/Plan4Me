@@ -63,6 +63,7 @@ export function LoginForm() {
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {params.get("signedout") && !error && <FormMessage kind="info">You&apos;ve signed out.</FormMessage>}
+        {params.get("deleted") && !error && <FormMessage kind="info">Your account and all of its data have been deleted.</FormMessage>}
         {error && <FormMessage kind="error">{error}</FormMessage>}
         {needsConfirm && !resent && (
           <button type="button" onClick={resend} className="text-sm font-medium text-lilac-700 underline underline-offset-4">

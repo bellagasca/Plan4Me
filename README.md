@@ -13,7 +13,7 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 | 3 | Connect your calendar (Google or Apple private link), import real events | ✅ Done |
 | 4 | Plain-language task entry and the scheduling engine (free, no AI service) | ✅ Done |
 | 5 | Add approved times to your calendar (one click), rescheduling with approval | ✅ Done |
-| 6 | Full testing and launch prep on Vercel | Next |
+| 6 | Full testing and launch prep on Vercel | ✅ Done |
 
 ### What works in Stage 1
 
@@ -56,6 +56,14 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 - **Always your call**: nothing moves until you click, suggestions wait until your calendar has loaded, and events in your own calendar are never changed. If you'd already added a moved session to your calendar, Plan4Me reminds you to update it there.
 - Tested: re-planning (24 tests), calendar export round trip (13 tests), plus a browser click-through of every action.
 
+### What Stage 6 adds
+
+- **Security headers** on every page: a Content Security Policy (code and data only from this site and Supabase), no framing by other sites, no MIME sniffing, a strict referrer policy and no camera/microphone/location access.
+- **Privacy and Terms pages** in plain language, describing how data is actually handled; linked from the footer and sign-up.
+- **Your data** in Settings: download everything as a JSON file, or permanently delete your account (type DELETE to confirm). Deleting removes the account and, by cascade, all preferences, tasks, sessions and the calendar link.
+- **Polish**: app icon, link-preview image for sharing, robots.txt and sitemap (personal pages are never indexed), friendly error and loading screens.
+- **Accessibility**: every page passes an automated scan on desktop and phone for text contrast (WCAG AA), button/link names, form labels, a single main heading and page language; keyboard focus is clearly visible everywhere.
+
 ### Database
 
 Tables live in Supabase (`profiles`, `tasks`, `calendar_connections`, `scheduled_blocks`). Every table has row level security, so each person can only read or change their own rows. The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
@@ -63,6 +71,21 @@ Tables live in Supabase (`profiles`, `tasks`, `calendar_connections`, `scheduled
 ### Still to come
 
 - Until a calendar is connected, a **sample calendar** is shown with a banner saying so.
+
+## Launch checklist
+
+Done:
+- [x] Every table protected by row level security; tested with two users for each table
+- [x] Calendar links encrypted; key only in Vercel; never sent to the browser
+- [x] Security headers, privacy page, terms page, data download and account deletion
+- [x] Accessibility scan: 0 issues on 11 pages (desktop and phone)
+- [x] 143 automated tests plus browser click-throughs of every main flow
+
+Before inviting other people:
+- [ ] **Email delivery**: Supabase's built-in email only reaches members of your Supabase team, a few per hour. Set up custom SMTP (Supabase → Authentication → Emails → SMTP Settings), for example with Resend, which needs a domain you own.
+- [ ] **Leaked-password protection** (Supabase → Authentication → Sign In / Providers → Email). Available on Supabase's paid plans.
+- [ ] **Free-plan pause**: Supabase pauses free projects after about a week with no activity; restore it from the Supabase dashboard if that happens.
+- [ ] Optional: a custom domain (Vercel → Project → Settings → Domains). If you add one, also update Supabase's Site URL and redirect URLs, and the site address in `app/robots.ts`, `app/sitemap.ts` and `app/layout.tsx`.
 
 ## Run it locally
 
@@ -105,6 +128,7 @@ app/
   layout.tsx, globals.css     fonts and the design theme
   page.tsx                    public homepage
   (auth)/                     sign in, sign up, forgot and update password
+  privacy/, terms/            plain-language legal pages
   auth/callback, auth/signout email-link and sign-out handlers
   (app)/                      app pages with the shared sidebar
     dashboard/ calendar/ tasks/new/ assistant/ settings/

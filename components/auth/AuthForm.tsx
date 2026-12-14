@@ -3,7 +3,7 @@
 import { cx } from "@/components/ui/primitives";
 
 export const authInput =
-  "w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-faint transition-colors focus:border-lilac-300 focus:outline-none";
+  "w-full rounded-xl border border-line bg-paper px-3.5 py-2.5 text-sm text-ink placeholder:text-faint transition-colors focus:border-lilac-300";
 export const authLabel = "mb-1.5 block text-sm font-medium text-ink";
 
 export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: React.ReactNode; children: React.ReactNode }) {

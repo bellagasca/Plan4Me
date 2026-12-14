@@ -25,7 +25,7 @@ const PRIORITIES: { value: Priority; label: string }[] = [
 ];
 
 const inputCls =
-  "w-full rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink placeholder:text-faint transition-colors focus:border-lilac-300 focus:bg-paper focus:outline-none";
+  "w-full rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink placeholder:text-faint transition-colors focus:border-lilac-300 focus:bg-paper";
 const labelCls = "mb-1.5 block text-sm font-medium text-ink";
 
 export function TaskEntry() {
@@ -299,7 +299,7 @@ export function TaskEntry() {
                         className={cx(
                           "rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition-all duration-200",
                           CATEGORY_STYLES[c].chip,
-                          category === c ? "ring-current" : "ring-transparent opacity-70 hover:opacity-100",
+                          category === c ? "ring-2 ring-current" : "ring-transparent hover:ring-current/40",
                         )}
                       >
                         {CATEGORY_STYLES[c].label}

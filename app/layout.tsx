@@ -15,6 +15,14 @@ const fraunces = Fraunces({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://plan4-me.vercel.app"),
+  applicationName: "Plan4Me",
+  openGraph: {
+    type: "website",
+    siteName: "Plan4Me",
+    title: "Plan4Me · Your calm scheduling assistant",
+    description: "Tell Plan4Me what you need to do. It reads your calendar and finds the best time.",
+  },
   title: {
     default: "Plan4Me · Your calm scheduling assistant",
     template: "%s · Plan4Me",

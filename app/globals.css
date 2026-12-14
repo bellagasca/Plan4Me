@@ -8,28 +8,28 @@
   --color-cream: #fbf8f3;
   --color-paper: #ffffff;
   --color-ink: #2b2e3b;
-  --color-muted: #6f7487;
-  --color-faint: #a3a7b6;
+  --color-muted: #65697a;
+  --color-faint: #6e717b;
   --color-line: #ece7df;
 
   --color-mist-50: #f2f7fd;
   --color-mist-100: #e3eefb;
   --color-mist-300: #a9c8ee;
-  --color-mist-600: #4a7bbf;
+  --color-mist-600: #4777b9;
   --color-mist-700: #3a6299;
 
   --color-lilac-50: #f5f3fd;
   --color-lilac-100: #ece8fa;
   --color-lilac-300: #c3b8ee;
-  --color-lilac-600: #7461c4;
+  --color-lilac-600: #6d5bb8;
   --color-lilac-700: #5d4da3;
 
   --color-sage-100: #e6f0e8;
-  --color-sage-600: #4f7a5a;
+  --color-sage-600: #4b7556;
   --color-peach-100: #fbede3;
-  --color-peach-600: #b36a3e;
+  --color-peach-600: #9d5d36;
   --color-rose-100: #fbe8ec;
-  --color-rose-600: #b0506a;
+  --color-rose-600: #aa4d66;
   --color-stone-100: #efede8;
   --color-stone-600: #5e6170;
 
@@ -66,6 +66,14 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-lilac-600);
   outline-offset: 2px;
+}
+
+/* Form fields always show where you're typing (time pickers don't trigger :focus-visible in every browser). */
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--color-lilac-600);
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -99,6 +99,17 @@ export function SignupForm() {
         <Button type="submit" disabled={busy} className="w-full">
           {busy ? "Creating account…" : "Create account"}
         </Button>
+        <p className="text-center text-xs text-muted">
+          By creating an account you agree to the{" "}
+          <Link href="/terms" className="underline underline-offset-4 hover:text-ink">
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-ink">
+            Privacy
+          </Link>{" "}
+          pages.
+        </p>
       </form>
     </AuthCard>
   );

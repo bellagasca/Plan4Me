@@ -12,7 +12,7 @@ const SOURCE_LABEL: Record<CalendarSource, string> = {
 };
 
 const inputCls =
-  "w-full rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink placeholder:text-faint transition-colors focus:border-lilac-300 focus:bg-paper focus:outline-none";
+  "w-full rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink placeholder:text-faint transition-colors focus:border-lilac-300 focus:bg-paper";
 
 function timeAgo(iso: string | null): string {
   if (!iso) return "not yet";

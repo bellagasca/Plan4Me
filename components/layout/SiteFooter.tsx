@@ -9,8 +9,11 @@ export function SiteFooter() {
           &copy; {year} Plan4Me &middot; Made by <span className="text-ink">Bella Gasca</span>
         </p>
         <nav className="flex gap-5">
-          <Link href="/dashboard" className="transition-colors hover:text-ink">
-            Dashboard
+          <Link href="/privacy" className="transition-colors hover:text-ink">
+            Privacy
+          </Link>
+          <Link href="/terms" className="transition-colors hover:text-ink">
+            Terms
           </Link>
           <a
             href="https://github.com/bellagasca/Plan4Me"

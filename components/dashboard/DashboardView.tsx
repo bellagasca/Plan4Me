@@ -114,7 +114,7 @@ export function DashboardView() {
                     className={cx(
                       "flex items-center gap-4 rounded-2xl px-3 py-3 transition-colors",
                       current ? "bg-lilac-50 ring-1 ring-lilac-100" : "hover:bg-cream",
-                      past && "opacity-55",
+                      past && "grayscale [&_p]:text-muted",
                     )}
                   >
                     <span className="w-16 shrink-0 text-xs tabular-nums text-muted sm:w-24 sm:text-sm">{formatTime(e.start)}</span>

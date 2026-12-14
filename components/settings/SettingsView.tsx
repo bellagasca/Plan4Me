@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { IconCheck, IconLock, IconTrash } from "@/components/icons";
 import { CalendarConnectCard } from "./CalendarConnectCard";
+import { YourDataCard } from "./YourDataCard";
 import { Button, ButtonLink, Card, CardHeader, PageHeader, cx } from "@/components/ui/primitives";
 import { WEEKDAY_LONG, WEEKDAY_SHORT, WEEK_ORDER, formatHM, parseHM } from "@/lib/dates";
 import { DEFAULT_PREFERENCES, useAppData } from "@/lib/store";
 import type { Preferences, ProtectedBlock, Weekday, WorkoutTime } from "@/lib/types";
 
 const inputCls =
-  "w-full rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-lilac-300 focus:bg-paper focus:outline-none";
+  "w-full rounded-xl border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-lilac-300 focus:bg-paper";
 const labelCls = "mb-1.5 block text-sm font-medium text-ink";
 
 const WORKOUT: { value: WorkoutTime; label: string }[] = [
@@ -268,6 +269,8 @@ export function SettingsView() {
           </Card>
 
           <CalendarConnectCard />
+
+          <YourDataCard />
 
           <div className="sticky top-20 space-y-3 rounded-[var(--radius-card)] bg-gradient-to-br from-mist-50 to-lilac-50 p-5 ring-1 ring-line lg:top-8">
             {error && (

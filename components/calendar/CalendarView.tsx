@@ -225,7 +225,7 @@ function TimeGrid({ days, now, events }: { days: Date[]; now: Date; events: Cale
                           "absolute overflow-hidden rounded-xl border-l-[3px] py-1.5 transition-transform duration-200 hover:z-10 hover:scale-[1.02]",
                           pos.cols > 1 ? "px-1.5" : "px-2.5",
                           style.block,
-                          e.busy === false && "border border-dashed opacity-70",
+                          e.busy === false && "border border-dashed border-current bg-paper",
                           e.source === "plan4me" && "ring-2 ring-lilac-300 ring-inset",
                         )}
                         style={{ top: top + 1, height: h, left: `calc(${pos.col * width}% + ${pos.cols > 1 ? 2 : 4}px)`, width: `calc(${width}% - ${pos.cols > 1 ? 3 : 8}px)` }}
@@ -235,8 +235,8 @@ function TimeGrid({ days, now, events }: { days: Date[]; now: Date; events: Cale
                           {e.source === "plan4me" && <span className="mr-1 text-lilac-700">✦</span>}
                           {e.title}
                         </p>
-                        {h > 34 && <p className="mt-0.5 truncate text-[0.68rem] opacity-80">{formatRange(e.start, e.end)}</p>}
-                        {!isWeek && e.location && h > 50 && <p className="truncate text-[0.68rem] opacity-70">{e.location}</p>}
+                        {h > 34 && <p className="mt-0.5 truncate text-[0.68rem]">{formatRange(e.start, e.end)}</p>}
+                        {!isWeek && e.location && h > 50 && <p className="truncate text-[0.68rem]">{e.location}</p>}
                       </div>
                     );
                   })}
@@ -314,7 +314,7 @@ function MonthGrid({
               </div>
               <div className="mt-1 hidden space-y-1 sm:block">
                 {dayEvents.slice(0, 3).map((e) => (
-                  <p key={e.id} className={cx("truncate rounded-md px-1.5 py-0.5 text-[0.68rem] font-medium", EVENT_STYLES[e.category].chip, !inMonth && "opacity-60")}>
+                  <p key={e.id} className={cx("truncate rounded-md px-1.5 py-0.5 text-[0.68rem] font-medium", EVENT_STYLES[e.category].chip, !inMonth && "bg-stone-100 text-muted")}>
                     {e.title}
                   </p>
                 ))}
