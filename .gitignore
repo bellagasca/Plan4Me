@@ -25,3 +25,9 @@ yarn-error.log*
 
 # local preview/test output
 .preview/
+
+# Cloudflare / OpenNext build output and local secrets
+.open-next/
+.wrangler/
+.dev.vars
+cloudflare-env.d.ts

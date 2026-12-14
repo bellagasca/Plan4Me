@@ -13,7 +13,7 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 | 3 | Sign in with Google, connect Google Calendar, import real events | |
 | 4 | Plain-language task entry (AI) and the scheduling engine | |
 | 5 | Approve suggestions, create events in Google Calendar, rescheduling with approval | |
-| 6 | Full testing and launch prep on Vercel | |
+| 6 | Full testing and launch prep on Cloudflare | |
 
 ### What works in Stage 1
 
@@ -43,16 +43,27 @@ Then open http://localhost:3000.
 
 Other commands: `npm run build` (production build), `npm run typecheck`.
 
-## Deploy on Vercel
+## Deploy on Cloudflare Workers
 
-1. Go to https://vercel.com/new and import `bellagasca/Plan4Me`.
-2. Keep the detected Next.js settings and click **Deploy**.
+The app runs on Cloudflare through the OpenNext adapter (`@opennextjs/cloudflare`). Worker settings live in `wrangler.jsonc`.
+
+In the Cloudflare dashboard, go to **Workers & Pages → plan4me → Settings → Builds** and set:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npx opennextjs-cloudflare build` |
+| Deploy command | `npx opennextjs-cloudflare deploy` |
+| Production branch | `main` |
+
+Pushes to `main` deploy the live site. Other branches get preview versions.
+
+To deploy from your own computer instead, run `npm run deploy` (first run `npx wrangler login`). To test the Cloudflare version locally, run `npm run preview`.
 
 Stage 1 needs no environment variables.
 
 ## Keys and secrets
 
-`.env.example` lists the keys later stages will need. Copy it to `.env.local`, which git ignores, and fill in values there. On Vercel, add them under **Project → Settings → Environment Variables**. Never commit real keys.
+`.env.example` lists the keys later stages will need. Copy it to `.env.local`, which git ignores, and fill in values there. On Cloudflare, add them under **Worker → Settings → Variables and Secrets** (and under **Builds → Variables** for anything the build needs). Never commit real keys.
 
 ## Project structure
 
