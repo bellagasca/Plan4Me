@@ -92,6 +92,11 @@ function clearLegacy() {
   }
 }
 
+interface ProfileRow {
+  display_name: string | null;
+  preferences: Partial<Preferences> | null;
+}
+
 export interface Account {
   id: string;
   email: string;
@@ -148,7 +153,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
         return;
       }
 
-      let profile = profileRes.data as { display_name: string | null; preferences: Partial<Preferences> } | null;
+      let profile = profileRes.data as ProfileRow | null;
       if (!profile) {
         // Accounts created before the profile trigger existed: create the row now.
         const created = await supabase
@@ -161,7 +166,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
           setLoad({ status: "error", message: created.error.message });
           return;
         }
-        profile = created.data as typeof profile;
+        profile = created.data as ProfileRow;
       }
 
       let prefs: Preferences = {
