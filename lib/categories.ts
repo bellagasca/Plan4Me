@@ -1,4 +1,4 @@
-import type { Category } from "./types";
+import type { Category, EventCategory } from "./types";
 
 interface CategoryStyle {
   label: string;
@@ -45,3 +45,14 @@ export const CATEGORY_STYLES: Record<Category, CategoryStyle> = {
 };
 
 export const CATEGORIES = Object.keys(CATEGORY_STYLES) as Category[];
+
+/** Styles for anything shown on the calendar, including the user's own events. */
+export const EVENT_STYLES: Record<EventCategory, CategoryStyle> = {
+  ...CATEGORY_STYLES,
+  calendar: {
+    label: "Your calendar",
+    dot: "bg-mist-600",
+    block: "bg-mist-100 text-mist-700 border-l-mist-600",
+    chip: "bg-mist-100 text-mist-700",
+  },
+};

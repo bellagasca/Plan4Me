@@ -3,9 +3,11 @@
 /**
  * App state for a signed-in user. Tasks and preferences are saved to the
  * user's account in Supabase (row level security keeps each user's data private).
- * Calendar events are still sample data until Google Calendar connects in Stage 3.
+ * Calendar events come from the user's connected calendar (private feed link,
+ * read on the server). Until one is connected, a clearly labeled sample is shown.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { addDays, fromISODate, startOfWeek } from "./dates";
 import { generateSampleDeadlines, generateSampleEvents } from "./sample-data";
 import { createClient } from "./supabase/client";
 import type { CalendarEvent, Category, Deadline, Preferences, Priority, Task, Weekday } from "./types";
@@ -102,6 +104,41 @@ export interface Account {
   email: string;
 }
 
+export type CalendarSource = "google" | "apple" | "outlook";
+
+export type CalendarStatus =
+  | { connected: false }
+  | {
+      connected: true;
+      source: CalendarSource;
+      calendarName: string | null;
+      lastSyncedAt: string | null;
+      lastError: string | null;
+    };
+
+type ApiEvent =
+  | { id: string; title: string; location?: string; allDay: true; busy: false; startDate: string; endDate: string }
+  | { id: string; title: string; location?: string; allDay: false; busy: boolean; start: string; end: string };
+
+function toCalendarEvent(e: ApiEvent, source: CalendarSource): CalendarEvent {
+  return e.allDay
+    ? { id: e.id, title: e.title, location: e.location, allDay: true, busy: false, start: fromISODate(e.startDate), end: fromISODate(e.endDate), category: "calendar", source }
+    : { id: e.id, title: e.title, location: e.location, allDay: false, busy: e.busy, start: new Date(e.start), end: new Date(e.end), category: "calendar", source };
+}
+
+async function readJsonError(res: Response): Promise<string> {
+  try {
+    const body = await res.json();
+    return body.error ?? `Request failed (${res.status}).`;
+  } catch {
+    return `Request failed (${res.status}).`;
+  }
+}
+
+/** How far around today real events are loaded. */
+const RANGE_BEFORE_DAYS = 35;
+const RANGE_AFTER_DAYS = 182;
+
 interface AppData {
   now: Date;
   account: Account;
@@ -109,13 +146,22 @@ interface AppData {
   deadlines: Deadline[];
   tasks: Task[];
   preferences: Preferences;
+  calendar: CalendarStatus;
+  /** True while events are being (re)loaded from the connected calendar. */
+  calendarSyncing: boolean;
+  /** Problem reading the connected calendar, in plain language. */
+  calendarError: string | null;
+  connectCalendar: (url: string) => Promise<{ upcomingCount: number }>;
+  disconnectCalendar: () => Promise<void>;
+  refreshCalendar: () => Promise<void>;
   /** One-time message, e.g. after moving browser-saved tasks into the account. */
   notice: string | null;
   dismissNotice: () => void;
   addTask: (task: Omit<Task, "id" | "createdAt">) => Promise<Task>;
   removeTask: (id: string) => Promise<void>;
   savePreferences: (prefs: Preferences) => Promise<void>;
-  isSampleData: true;
+  /** True when events shown are the built-in sample, not the user's calendar. */
+  isSampleData: boolean;
 }
 
 const AppDataContext = createContext<AppData | null>(null);
@@ -132,6 +178,11 @@ export function AppDataProvider({ account, children }: { account: Account; child
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [calendar, setCalendar] = useState<CalendarStatus>({ connected: false });
+  const [realEvents, setRealEvents] = useState<CalendarEvent[]>([]);
+  const [calendarSyncing, setCalendarSyncing] = useState(false);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+  const lastSync = useRef(0);
 
   useEffect(() => {
     setNow(new Date());
@@ -143,9 +194,10 @@ export function AppDataProvider({ account, children }: { account: Account; child
     let cancelled = false;
     async function loadAccount() {
       setLoad({ status: "loading" });
-      const [profileRes, tasksRes] = await Promise.all([
+      const [profileRes, tasksRes, calendarRes] = await Promise.all([
         supabase.from("profiles").select("display_name,preferences").eq("id", account.id).maybeSingle(),
         supabase.from("tasks").select(TASK_COLUMNS).order("created_at", { ascending: false }),
+        fetch("/api/calendar", { cache: "no-store" }).catch(() => null),
       ]);
       if (cancelled) return;
       if (profileRes.error || tasksRes.error) {
@@ -202,6 +254,11 @@ export function AppDataProvider({ account, children }: { account: Account; child
       if (legacyTasks.length || legacyPrefs) clearLegacy();
       if (cancelled) return;
 
+      if (calendarRes?.ok) {
+        const status = (await calendarRes.json()) as CalendarStatus;
+        if (!cancelled) setCalendar(status);
+      }
+
       setPreferences(prefs);
       setTasks(loadedTasks);
       if (messages.length) setNotice(`Moved ${messages.join(" and ")} from this browser into your account.`);
@@ -214,9 +271,91 @@ export function AppDataProvider({ account, children }: { account: Account; child
   }, [supabase, account.id, attempt]);
 
   const today = now ? now.toDateString() : "";
-  // Regenerate sample data only when the date changes, not every minute.
-  const events = useMemo(() => (today ? generateSampleEvents(new Date(today)) : []), [today]);
-  const deadlines = useMemo(() => (today ? generateSampleDeadlines(new Date(today)) : []), [today]);
+  const connectedSource = calendar.connected ? calendar.source : null;
+
+  /** Loads events from the connected calendar (server reads the private link). */
+  const refreshCalendar = useCallback(async () => {
+    if (!connectedSource) return;
+    setCalendarSyncing(true);
+    lastSync.current = Date.now();
+    const base = startOfWeek(new Date());
+    const params = new URLSearchParams({
+      from: addDays(base, -RANGE_BEFORE_DAYS).toISOString(),
+      to: addDays(base, RANGE_AFTER_DAYS).toISOString(),
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    try {
+      const res = await fetch(`/api/calendar/events?${params}`, { cache: "no-store" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCalendarError(body.error ?? "Couldn't read your calendar right now.");
+        return;
+      }
+      if (body.connected === false) {
+        setCalendar({ connected: false });
+        setRealEvents([]);
+        return;
+      }
+      setRealEvents((body.events as ApiEvent[]).map((e) => toCalendarEvent(e, connectedSource)));
+      setCalendarError(null);
+      setCalendar((c) => (c.connected ? { ...c, lastSyncedAt: body.syncedAt, lastError: null, calendarName: body.calendarName ?? c.calendarName } : c));
+    } catch {
+      setCalendarError("Couldn't reach Plan4Me. Check your connection.");
+    } finally {
+      setCalendarSyncing(false);
+    }
+  }, [connectedSource]);
+
+  // Load once connected, then keep fresh: every 10 minutes and when you come back to the tab.
+  useEffect(() => {
+    if (!connectedSource || load.status !== "ready") return;
+    refreshCalendar();
+    const timer = window.setInterval(refreshCalendar, 10 * 60_000);
+    const onFocus = () => {
+      if (Date.now() - lastSync.current > 2 * 60_000) refreshCalendar();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [connectedSource, load.status, refreshCalendar]);
+
+  const connectCalendar = useCallback(async (url: string) => {
+    const res = await fetch("/api/calendar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    if (!res.ok) throw new Error(await readJsonError(res));
+    const body = await res.json();
+    setRealEvents([]);
+    setCalendarError(null);
+    setCalendar({
+      connected: true,
+      source: body.source,
+      calendarName: body.calendarName,
+      lastSyncedAt: body.lastSyncedAt,
+      lastError: null,
+    });
+    return { upcomingCount: body.upcomingCount as number };
+  }, []);
+
+  const disconnectCalendar = useCallback(async () => {
+    const res = await fetch("/api/calendar", { method: "DELETE" });
+    if (!res.ok) throw new Error(await readJsonError(res));
+    setCalendar({ connected: false });
+    setRealEvents([]);
+    setCalendarError(null);
+  }, []);
+
+  // Sample events only when no calendar is connected.
+  const sampleEvents = useMemo(() => (today && !connectedSource ? generateSampleEvents(new Date(today)) : []), [today, connectedSource]);
+  const events = connectedSource ? realEvents : sampleEvents;
+  const deadlines = useMemo(
+    () => (today && !connectedSource ? generateSampleDeadlines(new Date(today)) : []),
+    [today, connectedSource],
+  );
 
   const addTask = useCallback(
     async (input: Omit<Task, "id" | "createdAt">) => {
@@ -290,14 +429,21 @@ export function AppDataProvider({ account, children }: { account: Account; child
         deadlines,
         tasks,
         preferences,
+        calendar,
+        calendarSyncing,
+        calendarError,
+        connectCalendar,
+        disconnectCalendar,
+        refreshCalendar,
         notice,
         dismissNotice: () => setNotice(null),
         addTask,
         removeTask,
         savePreferences,
-        isSampleData: true,
+        isSampleData: !connectedSource,
       }}
     >
+      <CalendarBanner calendar={calendar} error={calendarError} />
       {children}
     </AppDataContext.Provider>
   );
@@ -307,4 +453,28 @@ export function useAppData(): AppData {
   const ctx = useContext(AppDataContext);
   if (!ctx) throw new Error("useAppData must be used inside <AppDataProvider>");
   return ctx;
+}
+
+/** Shown above every app page: sample-data notice, or a problem with the connected calendar. */
+function CalendarBanner({ calendar, error }: { calendar: CalendarStatus; error: string | null }) {
+  if (calendar.connected && !error) return null;
+  const problem = calendar.connected && error;
+  return (
+    <div
+      role={problem ? "alert" : "status"}
+      className={
+        "mb-6 flex flex-col gap-2 rounded-2xl px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between " +
+        (problem ? "bg-rose-100 text-rose-600" : "bg-lilac-50 text-lilac-700 ring-1 ring-lilac-100")
+      }
+    >
+      <span>
+        {problem
+          ? `Your calendar couldn't be updated: ${error}`
+          : "You're looking at a sample calendar. Connect your Google or Apple calendar to see your real schedule."}
+      </span>
+      <a href="/settings#calendar" className="shrink-0 font-medium underline underline-offset-4">
+        {problem ? "Check calendar settings" : "Connect your calendar"}
+      </a>
+    </div>
+  );
 }

@@ -3,16 +3,24 @@ export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type Category = "class" | "work" | "study" | "fitness" | "personal";
 
-export type EventSource = "sample" | "google" | "plan4me";
+export type EventSource = "sample" | "google" | "apple" | "outlook" | "plan4me";
+
+/** "calendar" = an event from the user's own connected calendar. */
+export type EventCategory = Category | "calendar";
 
 export interface CalendarEvent {
   id: string;
   title: string;
   start: Date;
+  /** Exclusive. For all-day events, local midnight after the last day. */
   end: Date;
-  category: Category;
+  category: EventCategory;
   location?: string;
   source: EventSource;
+  /** All-day events never block time. */
+  allDay?: boolean;
+  /** False for events marked "free" in the calendar. Defaults to true. */
+  busy?: boolean;
 }
 
 export interface Deadline {

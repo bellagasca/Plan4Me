@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { IconChevronLeft, IconChevronRight } from "@/components/icons";
 import { Button, PageHeader, cx } from "@/components/ui/primitives";
-import { eventsOnDay } from "@/lib/availability";
-import { CATEGORIES, CATEGORY_STYLES } from "@/lib/categories";
+import { allDayEventsOn, eventsOnDay, layoutColumns } from "@/lib/availability";
+import { CATEGORIES, EVENT_STYLES } from "@/lib/categories";
 import {
   WEEKDAY_SHORT,
   addDays,
@@ -27,7 +27,7 @@ const LAST_HOUR = 23;
 const HOUR_PX = 56;
 
 export function CalendarView() {
-  const { now, events } = useAppData();
+  const { now, events, isSampleData, calendar, calendarSyncing } = useAppData();
   const [view, setView] = useState<View>(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches ? "day" : "week",
   );
@@ -55,7 +55,13 @@ export function CalendarView() {
       <PageHeader
         eyebrow="My Calendar"
         title={title}
-        description="Your existing events and, from Stage 4, the tasks you approve. Showing sample events for now."
+        description={
+          isSampleData
+            ? "Showing a sample calendar. Connect your own in Settings to see your real events."
+            : calendarSyncing
+              ? "Updating from your calendar…"
+              : `Your events${calendar.connected && calendar.calendarName ? ` from ${calendar.calendarName}` : ""}. Tasks you approve will appear here from Stage 4.`
+        }
       />
 
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -90,12 +96,18 @@ export function CalendarView() {
       </div>
 
       <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2" aria-label="Categories">
-        {CATEGORIES.map((c) => (
+        {(isSampleData ? CATEGORIES : (["calendar"] as const)).map((c) => (
           <span key={c} className="inline-flex items-center gap-2 text-xs text-muted">
-            <span className={cx("h-2.5 w-2.5 rounded-full", CATEGORY_STYLES[c].dot)} />
-            {CATEGORY_STYLES[c].label}
+            <span className={cx("h-2.5 w-2.5 rounded-full", EVENT_STYLES[c].dot)} />
+            {EVENT_STYLES[c].label}
           </span>
         ))}
+        {!isSampleData && (
+          <span className="inline-flex items-center gap-2 text-xs text-muted">
+            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-mist-600" />
+            Marked free (doesn’t block time)
+          </span>
+        )}
       </div>
 
       <div key={view} className="animate-fade-up">
@@ -155,6 +167,22 @@ function TimeGrid({ days, now, events }: { days: Date[]; now: Date; events: Cale
             })}
           </div>
 
+          {/* All-day events */}
+          {days.some((d) => allDayEventsOn(events, d).length > 0) && (
+            <div className="grid border-b border-line" style={{ gridTemplateColumns: `4rem repeat(${days.length}, minmax(0, 1fr))` }}>
+              <p className="self-center pr-3 text-right text-[0.65rem] text-faint">All day</p>
+              {days.map((d) => (
+                <div key={d.toISOString()} className="space-y-1 border-l border-line p-1">
+                  {allDayEventsOn(events, d).map((e) => (
+                    <p key={e.id} title={e.title} className={cx("truncate rounded-md px-2 py-0.5 text-[0.68rem] font-medium", EVENT_STYLES[e.category].chip)}>
+                      {e.title}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Body */}
           <div className="relative grid" style={{ gridTemplateColumns: `4rem repeat(${days.length}, minmax(0, 1fr))`, height }}>
             <div className="relative">
@@ -167,6 +195,7 @@ function TimeGrid({ days, now, events }: { days: Date[]; now: Date; events: Cale
 
             {days.map((d) => {
               const dayEvents = eventsOnDay(events, d);
+              const layout = layoutColumns(dayEvents);
               const today = isSameDay(d, now);
               const nowTop = offset(now);
               return (
@@ -175,17 +204,26 @@ function TimeGrid({ days, now, events }: { days: Date[]; now: Date; events: Cale
                     <div key={h} className="absolute inset-x-0 border-t border-line/70" style={{ top: (h - FIRST_HOUR) * HOUR_PX }} />
                   ))}
                   {dayEvents.map((e) => {
-                    const top = Math.max(0, offset(e.start));
-                    const h = Math.max(22, offset(e.end) - top - 3);
-                    const style = CATEGORY_STYLES[e.category];
+                    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+                    const startsToday = e.start >= dayStart;
+                    const top = startsToday ? Math.max(0, offset(e.start)) : 0;
+                    const endsToday = e.end.getDate() === d.getDate() && e.end.getMonth() === d.getMonth();
+                    const bottom = endsToday ? Math.min(height, offset(e.end)) : height;
+                    if (bottom <= 0 || top >= height) return null;
+                    const h = Math.max(22, bottom - top - 3);
+                    const style = EVENT_STYLES[e.category];
+                    const pos = layout.get(e.id) ?? { col: 0, cols: 1 };
+                    const width = 100 / pos.cols;
                     return (
                       <div
                         key={e.id}
                         className={cx(
-                          "absolute inset-x-1 overflow-hidden rounded-xl border-l-[3px] px-2.5 py-1.5 transition-transform duration-200 hover:z-10 hover:scale-[1.02]",
+                          "absolute overflow-hidden rounded-xl border-l-[3px] py-1.5 transition-transform duration-200 hover:z-10 hover:scale-[1.02]",
+                          pos.cols > 1 ? "px-1.5" : "px-2.5",
                           style.block,
+                          e.busy === false && "border border-dashed opacity-70",
                         )}
-                        style={{ top: top + 1, height: h }}
+                        style={{ top: top + 1, height: h, left: `calc(${pos.col * width}% + ${pos.cols > 1 ? 2 : 4}px)`, width: `calc(${width}% - ${pos.cols > 1 ? 3 : 8}px)` }}
                         title={`${e.title} · ${formatRange(e.start, e.end)}`}
                       >
                         <p className="truncate text-xs font-semibold leading-tight">{e.title}</p>
@@ -239,7 +277,7 @@ function MonthGrid({
         {cells.map((d, i) => {
           const inMonth = d.getMonth() === first.getMonth();
           const today = isSameDay(d, now);
-          const dayEvents = eventsOnDay(events, d);
+          const dayEvents = [...allDayEventsOn(events, d), ...eventsOnDay(events, d)];
           return (
             <button
               key={d.toISOString()}
@@ -263,12 +301,12 @@ function MonthGrid({
               {/* Phones: dots. Larger screens: titled chips. */}
               <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
                 {dayEvents.slice(0, 4).map((e) => (
-                  <span key={e.id} className={cx("h-1.5 w-1.5 rounded-full", CATEGORY_STYLES[e.category].dot)} />
+                  <span key={e.id} className={cx("h-1.5 w-1.5 rounded-full", EVENT_STYLES[e.category].dot)} />
                 ))}
               </div>
               <div className="mt-1 hidden space-y-1 sm:block">
                 {dayEvents.slice(0, 3).map((e) => (
-                  <p key={e.id} className={cx("truncate rounded-md px-1.5 py-0.5 text-[0.68rem] font-medium", CATEGORY_STYLES[e.category].chip, !inMonth && "opacity-60")}>
+                  <p key={e.id} className={cx("truncate rounded-md px-1.5 py-0.5 text-[0.68rem] font-medium", EVENT_STYLES[e.category].chip, !inMonth && "opacity-60")}>
                     {e.title}
                   </p>
                 ))}

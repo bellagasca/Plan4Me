@@ -10,9 +10,9 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 | --- | --- | --- |
 | 1 | Visual website and all main pages, using sample calendar data | ✅ Done |
 | 2 | Authentication and user accounts (Supabase) | ✅ Done |
-| 3 | Sign in with Google, connect Google Calendar, import real events | Next |
-| 4 | Plain-language task entry (AI) and the scheduling engine | |
-| 5 | Approve suggestions, create events in Google Calendar, rescheduling with approval | |
+| 3 | Connect your calendar (Google or Apple private link), import real events | ✅ Done |
+| 4 | Plain-language task entry (AI) and the scheduling engine | Next |
+| 5 | Approve suggestions, add them to your calendar (one click), rescheduling with approval | |
 | 6 | Full testing and launch prep on Vercel | |
 
 ### What works in Stage 1
@@ -31,13 +31,22 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 - **Saved to your account**: tasks and preferences live in Supabase, so they follow you to any device. Anything saved in the browser during Stage 1 is moved into the account the first time you sign in.
 - **Privacy by design**: row level security means each person can only read or change their own rows. Signed-out visitors can't read anything.
 
+### What Stage 3 adds
+
+- **Connect your calendar** in Settings by pasting its private link: Google Calendar's "Secret address in iCal format", or an Apple (iCloud) public calendar link. Outlook links work too. No Google Cloud project or billing account needed.
+- **Your real events** replace the sample calendar everywhere: dashboard, week/day/month views and the free-time calculation. All-day events, repeating events, moved or cancelled occurrences, time zones and "free" events are handled.
+- **Kept fresh**: events reload every 10 minutes and when you come back to the tab, with a "Refresh now" button.
+- **Disconnect** at any time; the stored link is deleted.
+- **Security**: the link is encrypted (AES-256-GCM) before it's saved. The key exists only in Vercel, so neither the database nor the browser ever sees the link in plain text. Only Google, iCloud and Outlook addresses are accepted.
+- **Limit by design**: a private link is read-only, so approved suggestions will open your calendar pre-filled for a one-click save (Stage 5) rather than being added silently.
+
 ### Database
 
 Tables live in Supabase (`profiles` and `tasks`). The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
 
 ### Still to come
 
-- Calendar events are **sample data**, and every app page says so.
+- Until a calendar is connected, a **sample calendar** is shown with a banner saying so.
 - Plain-language understanding, "Find a time", Approve/Reject and "Connect Google Calendar" are visibly **disabled and labeled with their stage**. No button pretends to work.
 
 ## Run it locally
@@ -66,6 +75,7 @@ Environment variables needed (Project → Settings → Environment Variables):
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → your project → Connect |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → your project → Settings → API Keys (starts with `sb_publishable_`) |
+| `CALENDAR_LINK_SECRET` | Already set (sensitive). Changing it means everyone reconnects their calendar. |
 
 In Supabase → Authentication → URL Configuration, the Site URL is the live site and the redirect URLs include `https://plan4-me.vercel.app/**` and `http://localhost:3000/**`.
 
@@ -92,6 +102,8 @@ lib/
   types.ts          shared data types
   dates.ts          date helpers
   availability.ts   free-time math (the base of the Stage 4 engine)
-  sample-data.ts    Stage 1 sample events (removed in Stage 3)
+  ical/             reads calendar feeds: time zones, repeats, exceptions (tested)
+  server/           server-only code: encryption, feed download, auth helper
+  sample-data.ts    sample calendar shown before you connect your own
   store.tsx         loads and saves the signed-in user's tasks and preferences
 ```

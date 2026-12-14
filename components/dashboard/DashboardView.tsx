@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { IconArrowRight, IconCalendar, IconClock, IconFlag, IconLeaf, IconPlus, IconSparkle } from "@/components/icons";
 import { ButtonLink, Card, CardHeader, EmptyState, PageHeader, cx } from "@/components/ui/primitives";
-import { eventsOnDay, freeBlocks, totalMinutes } from "@/lib/availability";
-import { CATEGORY_STYLES } from "@/lib/categories";
+import { allDayEventsOn, eventsOnDay, freeBlocks, totalMinutes } from "@/lib/availability";
+import { CATEGORY_STYLES, EVENT_STYLES } from "@/lib/categories";
 import {
   WEEKDAY_SHORT,
   addDays,
@@ -27,6 +27,7 @@ export function DashboardView() {
   const { now, events, deadlines, tasks, preferences, notice, dismissNotice } = useAppData();
 
   const today = useMemo(() => eventsOnDay(events, now), [events, now]);
+  const todayAllDay = useMemo(() => allDayEventsOn(events, now), [events, now]);
   const free = useMemo(() => freeBlocks(events, now, preferences, now), [events, now, preferences]);
   const freeTotal = totalMinutes(free);
 
@@ -87,6 +88,15 @@ export function DashboardView() {
               </Link>
             }
           />
+          {todayAllDay.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {todayAllDay.map((e) => (
+                <span key={e.id} className={cx("rounded-full px-3 py-1 text-xs font-medium", EVENT_STYLES[e.category].chip)}>
+                  All day · {e.title}
+                </span>
+              ))}
+            </div>
+          )}
           {today.length === 0 ? (
             <EmptyState>Your day is open.</EmptyState>
           ) : (
@@ -104,7 +114,7 @@ export function DashboardView() {
                     )}
                   >
                     <span className="w-16 shrink-0 text-xs tabular-nums text-muted sm:w-24 sm:text-sm">{formatTime(e.start)}</span>
-                    <span className={cx("h-9 w-1 shrink-0 rounded-full", CATEGORY_STYLES[e.category].dot)} />
+                    <span className={cx("h-9 w-1 shrink-0 rounded-full", EVENT_STYLES[e.category].dot, e.busy === false && "opacity-40")} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{e.title}</p>
                       <p className="text-xs text-muted">
@@ -114,9 +124,9 @@ export function DashboardView() {
                     </div>
                     {current ? (
                       <span className="rounded-full bg-lilac-600 px-2.5 py-0.5 text-xs font-medium text-white">Now</span>
-                    ) : (
-                      <span className={cx("hidden rounded-full px-2.5 py-0.5 text-xs font-medium sm:inline", CATEGORY_STYLES[e.category].chip)}>
-                        {CATEGORY_STYLES[e.category].label}
+                    ) : e.category === "calendar" && e.busy !== false ? null : (
+                      <span className={cx("hidden rounded-full px-2.5 py-0.5 text-xs font-medium sm:inline", EVENT_STYLES[e.category].chip)}>
+                        {e.busy === false ? "Free" : EVENT_STYLES[e.category].label}
                       </span>
                     )}
                   </li>
@@ -169,7 +179,7 @@ export function DashboardView() {
                   <p className={cx("mt-0.5 text-lg font-semibold", isToday ? "text-lilac-700" : "text-ink")}>{day.getDate()}</p>
                   <div className="mt-2 flex min-h-14 flex-col gap-1">
                     {dayEvents.map((e) => (
-                      <span key={e.id} title={`${e.title} · ${formatRange(e.start, e.end)}`} className={cx("h-2 rounded-full", CATEGORY_STYLES[e.category].dot, "opacity-70")} />
+                      <span key={e.id} title={`${e.title} · ${formatRange(e.start, e.end)}`} className={cx("h-2 rounded-full", EVENT_STYLES[e.category].dot, e.busy === false ? "opacity-30" : "opacity-70")} />
                     ))}
                   </div>
                   <p className="mt-2 text-[0.68rem] text-muted">{dayEvents.length || "–"}</p>

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { IconCalendar, IconCheck, IconLock, IconTrash } from "@/components/icons";
-import { Button, ButtonLink, Card, CardHeader, PageHeader, StageTag, cx } from "@/components/ui/primitives";
+import { IconCheck, IconLock, IconTrash } from "@/components/icons";
+import { CalendarConnectCard } from "./CalendarConnectCard";
+import { Button, ButtonLink, Card, CardHeader, PageHeader, cx } from "@/components/ui/primitives";
 import { WEEKDAY_LONG, WEEKDAY_SHORT, WEEK_ORDER, formatHM, parseHM } from "@/lib/dates";
 import { DEFAULT_PREFERENCES, useAppData } from "@/lib/store";
 import type { Preferences, ProtectedBlock, Weekday, WorkoutTime } from "@/lib/types";
@@ -266,18 +267,7 @@ export function SettingsView() {
             </div>
           </Card>
 
-          <Card className="animate-fade-up [animation-delay:60ms]">
-            <CardHeader title="Google Calendar" icon={<IconCalendar size={18} />} action={<StageTag stage={3} />} />
-            <div className="flex items-center gap-2 text-sm">
-              <span className="h-2 w-2 rounded-full bg-faint" /> Not connected
-            </div>
-            <p className="mt-3 text-sm leading-relaxed text-muted">
-              When connected, Plan4Me will ask only for permission to read your events and add the ones you approve. You&apos;ll be able to disconnect at any time.
-            </p>
-            <Button disabled className="mt-5 w-full" title="Available in Stage 3">
-              Connect Google Calendar
-            </Button>
-          </Card>
+          <CalendarConnectCard />
 
           <div className="sticky top-20 space-y-3 rounded-[var(--radius-card)] bg-gradient-to-br from-mist-50 to-lilac-50 p-5 ring-1 ring-line lg:top-8">
             {error && (
