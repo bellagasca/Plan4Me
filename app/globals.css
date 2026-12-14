@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+/* Plan4Me design tokens: soft neutrals with cream, mist blue and lavender. */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  --color-cream: #fbf8f3;
+  --color-paper: #ffffff;
+  --color-ink: #2b2e3b;
+  --color-muted: #6f7487;
+  --color-faint: #a3a7b6;
+  --color-line: #ece7df;
+
+  --color-mist-50: #f2f7fd;
+  --color-mist-100: #e3eefb;
+  --color-mist-300: #a9c8ee;
+  --color-mist-600: #4a7bbf;
+  --color-mist-700: #3a6299;
+
+  --color-lilac-50: #f5f3fd;
+  --color-lilac-100: #ece8fa;
+  --color-lilac-300: #c3b8ee;
+  --color-lilac-600: #7461c4;
+  --color-lilac-700: #5d4da3;
+
+  --color-sage-100: #e6f0e8;
+  --color-sage-600: #4f7a5a;
+  --color-peach-100: #fbede3;
+  --color-peach-600: #b36a3e;
+  --color-rose-100: #fbe8ec;
+  --color-rose-600: #b0506a;
+  --color-stone-100: #efede8;
+  --color-stone-600: #5e6170;
+
+  --radius-card: 1.25rem;
+  --shadow-soft: 0 1px 2px rgb(43 46 59 / 0.04), 0 8px 24px -12px rgb(43 46 59 / 0.12);
+
+  --animate-fade-up: fade-up 0.5s ease-out both;
+  --animate-float: float 6s ease-in-out infinite;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+}
+
+html {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--color-lilac-100);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-lilac-600);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
