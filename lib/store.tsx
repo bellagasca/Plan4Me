@@ -7,6 +7,7 @@
  * read on the server). Until one is connected, a clearly labeled sample is shown.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { isCopyOf } from "./calendar-export";
 import { addDays, fromISODate, startOfWeek } from "./dates";
 import { generateSampleDeadlines, generateSampleEvents } from "./sample-data";
 import { createClient } from "./supabase/client";
@@ -50,8 +51,18 @@ interface BlockRow {
   task_id: string;
   starts_at: string;
   ends_at: string;
+  outcome: "done" | "missed" | null;
+  added_to_calendar_at: string | null;
 }
-const rowToBlock = (r: BlockRow): PlannedBlock => ({ id: r.id, taskId: r.task_id, start: new Date(r.starts_at), end: new Date(r.ends_at) });
+const BLOCK_COLUMNS = "id,task_id,starts_at,ends_at,outcome,added_to_calendar_at";
+const rowToBlock = (r: BlockRow): PlannedBlock => ({
+  id: r.id,
+  taskId: r.task_id,
+  start: new Date(r.starts_at),
+  end: new Date(r.ends_at),
+  outcome: r.outcome,
+  addedToCalendarAt: r.added_to_calendar_at,
+});
 
 function rowToTask(r: TaskRow): Task {
   return {
@@ -159,6 +170,11 @@ interface AppData {
   calendar: CalendarStatus;
   /** True while events are being (re)loaded from the connected calendar. */
   calendarSyncing: boolean;
+  /**
+   * True once the events shown are trustworthy: no calendar connected (sample),
+   * or the connected calendar has loaded at least once. Suggestions wait for this.
+   */
+  calendarReady: boolean;
   /** Problem reading the connected calendar, in plain language. */
   calendarError: string | null;
   connectCalendar: (url: string) => Promise<{ upcomingCount: number }>;
@@ -174,6 +190,16 @@ interface AppData {
   calendarEvents: CalendarEvent[];
   approveTimes: (taskId: string, sessions: { start: Date; end: Date }[]) => Promise<void>;
   unscheduleTask: (taskId: string) => Promise<void>;
+  /** Move one approved session to a new time (after the user approves the move). */
+  moveBlock: (blockId: string, to: { start: Date; end: Date }) => Promise<void>;
+  /** Record how a finished session went. */
+  setBlockOutcome: (blockId: string, outcome: "done" | "missed") => Promise<void>;
+  /** Remember the user added this time to their own calendar. */
+  markAddedToCalendar: (blockId: string) => Promise<void>;
+  /** Mark a whole task as finished. */
+  completeTask: (taskId: string) => Promise<void>;
+  /** Delete one planned session. */
+  deleteBlock: (blockId: string) => Promise<void>;
   removeTask: (id: string) => Promise<void>;
   savePreferences: (prefs: Preferences) => Promise<void>;
   /** True when events shown are the built-in sample, not the user's calendar. */
@@ -200,6 +226,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
   const [calendarSyncing, setCalendarSyncing] = useState(false);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const lastSync = useRef(0);
+  const [calendarLoadedOnce, setCalendarLoadedOnce] = useState(false);
 
   useEffect(() => {
     setNow(new Date());
@@ -215,7 +242,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
         supabase.from("profiles").select("display_name,preferences").eq("id", account.id).maybeSingle(),
         supabase.from("tasks").select(TASK_COLUMNS).order("created_at", { ascending: false }),
         fetch("/api/calendar", { cache: "no-store" }).catch(() => null),
-        supabase.from("scheduled_blocks").select("id,task_id,starts_at,ends_at").order("starts_at"),
+        supabase.from("scheduled_blocks").select(BLOCK_COLUMNS).order("starts_at"),
       ]);
       if (cancelled) return;
       if (profileRes.error || tasksRes.error) {
@@ -316,6 +343,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
         return;
       }
       setRealEvents((body.events as ApiEvent[]).map((e) => toCalendarEvent(e, connectedSource)));
+      setCalendarLoadedOnce(true);
       setCalendarError(null);
       setCalendar((c) => (c.connected ? { ...c, lastSyncedAt: body.syncedAt, lastError: null, calendarName: body.calendarName ?? c.calendarName } : c));
     } catch {
@@ -349,6 +377,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
     if (!res.ok) throw new Error(await readJsonError(res));
     const body = await res.json();
     setRealEvents([]);
+    setCalendarLoadedOnce(false);
     setCalendarError(null);
     setCalendar({
       connected: true,
@@ -376,12 +405,14 @@ export function AppDataProvider({ account, children }: { account: Account; child
   const events = useMemo(() => {
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const planned: CalendarEvent[] = plannedBlocks
-      .filter((b) => byId.has(b.taskId))
+      .filter((b) => byId.has(b.taskId) && b.outcome !== "missed")
       .map((b) => {
         const t = byId.get(b.taskId)!;
         return { id: `plan-${b.id}`, title: t.title, start: b.start, end: b.end, category: t.category, source: "plan4me" as const, busy: true };
       });
-    return [...calendarEvents, ...planned];
+    // If you've saved a Plan4Me time in your own calendar, show it once, not twice.
+    const visibleCalendar = calendarEvents.filter((e) => !planned.some((p) => isCopyOf(e, p)));
+    return [...visibleCalendar, ...planned];
   }, [calendarEvents, plannedBlocks, tasks]);
   const deadlines = useMemo(
     () => (today && !connectedSource ? generateSampleDeadlines(new Date(today)) : []),
@@ -421,7 +452,7 @@ export function AppDataProvider({ account, children }: { account: Account; child
       const { data, error } = await supabase
         .from("scheduled_blocks")
         .insert(sessions.map((s) => ({ task_id: taskId, starts_at: s.start.toISOString(), ends_at: s.end.toISOString() })))
-        .select("id,task_id,starts_at,ends_at");
+        .select(BLOCK_COLUMNS);
       if (error) throw new Error(error.message);
       const upd = await supabase.from("tasks").update({ status: "scheduled" }).eq("id", taskId);
       if (upd.error) throw new Error(upd.error.message);
@@ -441,6 +472,64 @@ export function AppDataProvider({ account, children }: { account: Account; child
       setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: "unscheduled" } : t)));
     },
     [supabase],
+  );
+
+  const patchBlock = useCallback(
+    async (blockId: string, patch: Record<string, unknown>) => {
+      const { data, error } = await supabase.from("scheduled_blocks").update(patch).eq("id", blockId).select(BLOCK_COLUMNS).single();
+      if (error) throw new Error(error.message);
+      const updated = rowToBlock(data as BlockRow);
+      setPlannedBlocks((prev) => prev.map((b) => (b.id === blockId ? updated : b)).sort((a, b) => a.start.getTime() - b.start.getTime()));
+      return updated;
+    },
+    [supabase],
+  );
+
+  const moveBlock = useCallback(
+    async (blockId: string, to: { start: Date; end: Date }) => {
+      // A moved time isn't in the user's calendar yet, so clear "added".
+      await patchBlock(blockId, { starts_at: to.start.toISOString(), ends_at: to.end.toISOString(), added_to_calendar_at: null });
+    },
+    [patchBlock],
+  );
+
+  const setTaskStatus = useCallback(
+    async (taskId: string, status: TaskStatus) => {
+      const { error } = await supabase.from("tasks").update({ status }).eq("id", taskId);
+      if (error) throw new Error(error.message);
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
+    },
+    [supabase],
+  );
+
+  const setBlockOutcome = useCallback(
+    async (blockId: string, outcome: "done" | "missed") => {
+      const updated = await patchBlock(blockId, { outcome });
+      // When every session of a task is done, the task is done.
+      const siblings = plannedBlocks.map((b) => (b.id === blockId ? updated : b)).filter((b) => b.taskId === updated.taskId);
+      if (outcome === "done" && siblings.every((b) => b.outcome === "done")) await setTaskStatus(updated.taskId, "done");
+    },
+    [patchBlock, plannedBlocks, setTaskStatus],
+  );
+
+  const markAddedToCalendar = useCallback(
+    async (blockId: string) => {
+      await patchBlock(blockId, { added_to_calendar_at: new Date().toISOString() });
+    },
+    [patchBlock],
+  );
+
+  const completeTask = useCallback((taskId: string) => setTaskStatus(taskId, "done"), [setTaskStatus]);
+
+  const deleteBlock = useCallback(
+    async (blockId: string) => {
+      const block = plannedBlocks.find((b) => b.id === blockId);
+      const { error } = await supabase.from("scheduled_blocks").delete().eq("id", blockId);
+      if (error) throw new Error(error.message);
+      setPlannedBlocks((prev) => prev.filter((b) => b.id !== blockId));
+      if (block && !plannedBlocks.some((b) => b.id !== blockId && b.taskId === block.taskId)) await setTaskStatus(block.taskId, "unscheduled");
+    },
+    [supabase, plannedBlocks, setTaskStatus],
   );
 
   const savePreferences = useCallback(
@@ -489,6 +578,8 @@ export function AppDataProvider({ account, children }: { account: Account; child
         preferences,
         calendar,
         calendarSyncing,
+        // If loading failed, the banner says so; suggestions stay paused rather than guess.
+        calendarReady: !connectedSource || calendarLoadedOnce,
         calendarError,
         connectCalendar,
         disconnectCalendar,
@@ -501,6 +592,11 @@ export function AppDataProvider({ account, children }: { account: Account; child
         calendarEvents,
         approveTimes,
         unscheduleTask,
+        moveBlock,
+        setBlockOutcome,
+        markAddedToCalendar,
+        completeTask,
+        deleteBlock,
         savePreferences,
         isSampleData: !connectedSource,
       }}

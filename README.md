@@ -12,8 +12,8 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 | 2 | Authentication and user accounts (Supabase) | ✅ Done |
 | 3 | Connect your calendar (Google or Apple private link), import real events | ✅ Done |
 | 4 | Plain-language task entry and the scheduling engine (free, no AI service) | ✅ Done |
-| 5 | Add approved times to your calendar (one click), rescheduling with approval | Next |
-| 6 | Full testing and launch prep on Vercel | |
+| 5 | Add approved times to your calendar (one click), rescheduling with approval | ✅ Done |
+| 6 | Full testing and launch prep on Vercel | Next |
 
 ### What works in Stage 1
 
@@ -46,14 +46,23 @@ Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and a
 - **Scheduling engine** (`lib/engine/schedule.ts`, 27 tests): finds real open times from your calendar and ranks them using your breaks, working hours, workout time, study days, daily workload limit, free time to keep, deadline and priority. It explains each suggestion, splits long tasks into sessions when no single opening fits, and says plainly when nothing fits and why. A 480-task stress test found zero clashes with existing commitments.
 - **Approve or say no**: approve a suggestion and it goes on your Plan4Me calendar (marked ✦) and counts as busy for later suggestions. "None of these" shows different times; "Remove from plan" undoes it.
 
+### What Stage 5 adds
+
+- **Add to your calendar in one click**: every approved time has "Add to Google Calendar" (opens Google pre-filled; you click Save) and an Apple/other `.ics` download. When the saved copy shows up in your connected calendar, Plan4Me recognizes it instead of showing it twice or calling it a clash.
+- **Needs your attention** (dashboard and assistant):
+  - **Clashes**: a new event in your calendar, or protected time you added later, now overlaps a planned session. You see what it clashes with, then the old time crossed out next to new options. Move it, keep it anyway, or remove the session.
+  - **Check-ins** after a session: **Done**, **Missed it** (suggests when to make it up), or **Need more time** (pick 30 min to 2 hr and plan the extra session).
+- **Urgent tasks**: if a task can't fit, Plan4Me checks whether moving one *lower-priority* Plan4Me session makes room, and finds that session a new home too. You see both changes and approve them together.
+- **Always your call**: nothing moves until you click, suggestions wait until your calendar has loaded, and events in your own calendar are never changed. If you'd already added a moved session to your calendar, Plan4Me reminds you to update it there.
+- Tested: re-planning (24 tests), calendar export round trip (13 tests), plus a browser click-through of every action.
+
 ### Database
 
-Tables live in Supabase (`profiles`, `tasks`, `calendar_connections`, `scheduled_blocks`). The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
+Tables live in Supabase (`profiles`, `tasks`, `calendar_connections`, `scheduled_blocks`). Every table has row level security, so each person can only read or change their own rows. The SQL that created them is in `supabase/migrations/`, kept for version control. It has already been applied to the project.
 
 ### Still to come
 
 - Until a calendar is connected, a **sample calendar** is shown with a banner saying so.
-- Adding approved times to Google Calendar and automatic rescheduling arrive in Stage 5 and are labeled as such.
 
 ## Run it locally
 
@@ -110,7 +119,8 @@ lib/
   availability.ts   free-time math (the base of the Stage 4 engine)
   ical/             reads calendar feeds: time zones, repeats, exceptions (tested)
   nlp/              reads plain-language task requests (tested)
-  engine/           the scheduling engine (tested)
+  engine/           the scheduling engine and re-planning (tested)
+  calendar-export.ts  one-click Google link and .ics file for approved times
   server/           server-only code: encryption, feed download, auth helper
   sample-data.ts    sample calendar shown before you connect your own
   store.tsx         loads and saves the signed-in user's tasks and preferences

@@ -54,6 +54,10 @@ export interface PlannedBlock {
   taskId: string;
   start: Date;
   end: Date;
+  /** What happened, once the session is over. */
+  outcome?: "done" | "missed" | null;
+  /** When the user last used "Add to calendar" for this time. */
+  addedToCalendarAt?: string | null;
 }
 
 export type WorkoutTime = "morning" | "midday" | "evening" | "any";

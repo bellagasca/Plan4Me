@@ -21,11 +21,12 @@ import {
   startOfDay,
   startOfWeek,
 } from "@/lib/dates";
+import { AttentionPanel } from "@/components/plan/AttentionPanel";
 import { useAppData } from "@/lib/store";
 
 export function DashboardView() {
   const { now, events, deadlines, tasks: allTasks, preferences, notice, dismissNotice } = useAppData();
-  const tasks = allTasks.filter((t) => t.status !== "scheduled");
+  const tasks = allTasks.filter((t) => t.status === "unscheduled");
 
   const today = useMemo(() => eventsOnDay(events, now), [events, now]);
   const todayAllDay = useMemo(() => allDayEventsOn(events, now), [events, now]);
@@ -76,6 +77,8 @@ export function DashboardView() {
           </button>
         </div>
       )}
+
+      <AttentionPanel />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Today's schedule */}

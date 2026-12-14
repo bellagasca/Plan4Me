@@ -6,7 +6,10 @@ import { IconCheck, IconClock, IconSparkle, IconX } from "@/components/icons";
 import { Button, ButtonLink, Card, CardHeader, EmptyState, PageHeader, StageTag, cx } from "@/components/ui/primitives";
 import { CATEGORY_STYLES } from "@/lib/categories";
 import { formatDuration, formatRange, fromISODate, isSameDay, relativeDay } from "@/lib/dates";
+import { makeRoom, type PlannedItem } from "@/lib/engine/replan";
 import { describeSessions, suggestTimes, type Session, type Suggestion } from "@/lib/engine/schedule";
+import { AddToCalendar } from "@/components/plan/AddToCalendar";
+import { AttentionPanel } from "@/components/plan/AttentionPanel";
 import { useAppData } from "@/lib/store";
 import type { Task } from "@/lib/types";
 
@@ -18,7 +21,8 @@ const PIPELINE: { step: string; stage?: number }[] = [
   { step: "Apply your preferences: working hours, workout time, study days, daily limit, free time" },
   { step: "Rank the options and explain the best ones" },
   { step: "Let you approve or say no; approved times go on your Plan4Me calendar" },
-  { step: "Open your Google Calendar pre-filled to save it there", stage: 5 },
+  { step: "Add approved times to your Google or Apple calendar in one click" },
+  { step: "Spot clashes and missed sessions, and suggest new times for you to approve" },
 ];
 
 function TaskLine({ t, now }: { t: Task; now: Date }) {
@@ -32,15 +36,29 @@ function TaskLine({ t, now }: { t: Task; now: Date }) {
 }
 
 export function AssistantView() {
-  const { now, tasks, events, preferences, plannedBlocks, approveTimes, unscheduleTask, isSampleData } = useAppData();
-  const waiting = tasks.filter((t) => t.status !== "scheduled");
+  const {
+    now,
+    tasks,
+    events,
+    calendarEvents,
+    calendarReady,
+    calendarError,
+    preferences,
+    plannedBlocks,
+    approveTimes,
+    unscheduleTask,
+    moveBlock,
+    completeTask,
+    isSampleData,
+  } = useAppData();
+  const waiting = tasks.filter((t) => t.status === "unscheduled");
   const planned = tasks.filter((t) => t.status === "scheduled");
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rejected, setRejected] = useState<Record<string, Session[]>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [justApproved, setJustApproved] = useState<string | null>(null);
+  const [justApproved, setJustApproved] = useState<{ text: string; taskId?: string } | null>(null);
 
   // Open a task straight from "Save and find a time" (?task=…).
   useEffect(() => {
@@ -48,22 +66,55 @@ export function AssistantView() {
     if (id) setSelectedId(id);
   }, []);
 
-  const selected = tasks.find((t) => t.id === selectedId && t.status !== "scheduled") ?? null;
+  const selected = tasks.find((t) => t.id === selectedId && t.status === "unscheduled") ?? null;
 
   const result = useMemo(
     () =>
-      selected
+      selected && calendarReady
         ? suggestTimes({ task: selected, events, prefs: preferences, now, rejected: rejected[selected.id] ?? [] })
         : null,
-    [selected, events, preferences, now, rejected],
+    [selected, calendarReady, events, preferences, now, rejected],
   );
+
+  const items: PlannedItem[] = useMemo(() => {
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    return plannedBlocks.filter((b) => byId.has(b.taskId)).map((b) => ({ block: b, task: byId.get(b.taskId)! }));
+  }, [tasks, plannedBlocks]);
+
+  // When nothing fits, see if moving one lower-priority session makes room.
+  const roomPlan = useMemo(
+    () =>
+      selected && result?.problem && selected.priority !== "low"
+        ? makeRoom({ task: selected, calendarEvents, items, prefs: preferences, now })
+        : null,
+    [selected, result, calendarEvents, items, preferences, now],
+  );
+
+  async function acceptRoomPlan() {
+    if (!selected || !roomPlan) return;
+    setBusyId("room");
+    setError(null);
+    try {
+      await moveBlock(roomPlan.bump.block.id, roomPlan.forBumped.sessions[0]);
+      await approveTimes(selected.id, roomPlan.forTask.sessions);
+      setJustApproved({
+        text: `“${selected.title}” is planned for ${describeSessions(roomPlan.forTask, now).join(" and ")}, and “${roomPlan.bump.task.title}” moved to ${describeSessions(roomPlan.forBumped, now)[0]}.`,
+        taskId: selected.id,
+      });
+      setSelectedId(null);
+    } catch (e) {
+      setError(`Couldn't make that change: ${(e as Error).message}`);
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function approve(task: Task, s: Suggestion) {
     setBusyId(s.id);
     setError(null);
     try {
       await approveTimes(task.id, s.sessions);
-      setJustApproved(`“${task.title}” is planned for ${describeSessions(s, now).join(" and ")}.`);
+      setJustApproved({ text: `“${task.title}” is planned for ${describeSessions(s, now).join(" and ")}.`, taskId: task.id });
       setSelectedId(null);
     } catch (e) {
       setError(`Couldn't save that time: ${(e as Error).message}`);
@@ -97,14 +148,28 @@ export function AssistantView() {
         description="Pick a task and the assistant checks your calendar and preferences, then suggests the best times and explains why. Nothing is planned until you approve it."
       />
 
+      <AttentionPanel />
+
       {justApproved && (
-        <div role="status" className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-sage-100 px-4 py-3 text-sm text-sage-600">
-          <span className="flex items-center gap-2">
-            <IconCheck size={16} /> {justApproved}
-          </span>
-          <Link href="/calendar" className="shrink-0 font-medium underline underline-offset-4">
-            See calendar
-          </Link>
+        <div role="status" className="mb-6 rounded-2xl bg-sage-100 px-4 py-3 text-sm text-sage-600">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2">
+              <IconCheck size={16} /> {justApproved.text}
+            </span>
+            <Link href="/calendar" className="shrink-0 font-medium underline underline-offset-4">
+              See calendar
+            </Link>
+          </div>
+          {justApproved.taskId && (
+            <div className="mt-2">
+              <p className="text-xs text-ink">Save it to your own calendar:</p>
+              {plannedBlocks
+                .filter((b) => b.taskId === justApproved.taskId && !b.outcome)
+                .map((b) => (
+                  <AddToCalendar key={b.id} block={b} title={tasks.find((t) => t.id === b.taskId)?.title ?? "Plan4Me task"} />
+                ))}
+            </div>
+          )}
         </div>
       )}
       {error && (
@@ -164,16 +229,28 @@ export function AssistantView() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{t.title}</p>
-                          {blocks.map((b) => (
-                            <p key={b.id} className="text-xs text-muted">
-                              {isSameDay(b.start, now) ? "Today" : relativeDay(b.start, now)} · {formatRange(b.start, b.end)}
-                            </p>
-                          ))}
                         </div>
-                        <Button variant="ghost" size="sm" disabled={busyId === t.id} onClick={() => unschedule(t)} className="shrink-0 px-3 py-1.5 text-xs">
-                          Remove from plan
-                        </Button>
+                        <div className="flex shrink-0 gap-1">
+                          <Button variant="ghost" size="sm" disabled={busyId === t.id} onClick={() => completeTask(t.id).catch((e: Error) => setError(e.message))} className="px-3 py-1.5 text-xs">
+                            Mark done
+                          </Button>
+                          <Button variant="ghost" size="sm" disabled={busyId === t.id} onClick={() => unschedule(t)} className="px-3 py-1.5 text-xs">
+                            Remove from plan
+                          </Button>
+                        </div>
                       </div>
+                      <ul className="mt-2 space-y-2">
+                        {blocks.map((b) => (
+                          <li key={b.id} className="text-xs text-muted">
+                            <span className={cx(b.outcome === "missed" && "line-through")}>
+                              {isSameDay(b.start, now) ? "Today" : relativeDay(b.start, now)} · {formatRange(b.start, b.end)}
+                            </span>
+                            {b.outcome === "done" && <span className="ml-2 font-medium text-sage-600">Done</span>}
+                            {b.outcome === "missed" && <span className="ml-2 font-medium text-peach-600">Missed</span>}
+                            {!b.outcome && b.end > now && <AddToCalendar block={b} title={t.title} compact />}
+                          </li>
+                        ))}
+                      </ul>
                     </li>
                   );
                 })}
@@ -183,7 +260,17 @@ export function AssistantView() {
         </div>
 
         <div className="space-y-6">
-          {selected && result ? (
+          {selected && !calendarReady ? (
+            <Card className="animate-fade-up">
+              <p className="text-sm text-muted">Finding time for</p>
+              <h2 className="mt-1 font-display text-2xl tracking-tight">{selected.title}</h2>
+              <p className="mt-6 text-sm text-muted" aria-busy="true">
+                {calendarError
+                  ? "Your calendar couldn't be loaded, so there are no suggestions yet. Check the message at the top of the page."
+                  : "Checking your calendar first…"}
+              </p>
+            </Card>
+          ) : selected && result ? (
             <Card className="animate-fade-up">
               <p className="text-sm text-muted">Finding time for</p>
               <h2 className="mt-1 font-display text-2xl tracking-tight">{selected.title}</h2>
@@ -199,8 +286,30 @@ export function AssistantView() {
               )}
 
               {result.problem ? (
-                <div className="mt-6 rounded-2xl bg-peach-100/70 p-4 text-sm text-peach-600">
-                  <p className="font-medium">No time found.</p>
+                <div className="mt-6 space-y-4">
+                {roomPlan && (
+                  <div className="rounded-2xl border border-lilac-300 bg-lilac-50 p-4 text-sm">
+                    <p className="font-semibold text-lilac-700">It fits if one lower-priority session moves:</p>
+                    <p className="mt-2 text-muted">
+                      Move “{roomPlan.bump.task.title}” ({roomPlan.bump.task.priority} priority)
+                    </p>
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="text-muted line-through decoration-rose-600/60">{describeSessions({ ...roomPlan.forBumped, sessions: [roomPlan.bump.block] }, now)[0]}</span>
+                      <span className="text-faint">→</span>
+                      <span className="font-medium">{describeSessions(roomPlan.forBumped, now)[0]}</span>
+                    </p>
+                    <p className="mt-2 text-muted">and plan “{selected.title}” for</p>
+                    <p className="font-medium">{describeSessions(roomPlan.forTask, now).join(" and ")}</p>
+                    {roomPlan.bump.block.addedToCalendarAt && (
+                      <p className="mt-2 text-xs text-peach-600">You&apos;d added “{roomPlan.bump.task.title}” to your calendar. You&apos;ll need to update it there too.</p>
+                    )}
+                    <Button size="sm" className="mt-3" disabled={busyId !== null} onClick={acceptRoomPlan}>
+                      <IconCheck size={14} /> {busyId === "room" ? "Saving…" : "Approve both changes"}
+                    </Button>
+                  </div>
+                )}
+                <div className="rounded-2xl bg-peach-100/70 p-4 text-sm text-peach-600">
+                  <p className="font-medium">No time found{roomPlan ? " without moving anything" : ""}.</p>
                   <p className="mt-1">{result.problem}</p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <ButtonLink href="/settings" variant="secondary" size="sm">
@@ -212,6 +321,7 @@ export function AssistantView() {
                       </Button>
                     )}
                   </div>
+                </div>
                 </div>
               ) : (
                 <>

@@ -359,6 +359,7 @@ export function TaskEntry() {
                     <p className="font-medium">{t.title}</p>
                     <p className="text-xs text-muted">
                       {t.status === "scheduled" && <span className="font-medium text-lilac-700">Planned · </span>}
+                      {t.status === "done" && <span className="font-medium text-sage-600">Done · </span>}
                       {formatDuration(t.durationMinutes)} · {t.priority} priority
                       {t.deadline ? ` · due ${relativeDay(fromISODate(t.deadline), now)}` : ""}
                     </p>
