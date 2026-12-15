@@ -22,7 +22,7 @@ window.MY_WORDS = {
   // THE PROBLEM: three lines
   problem: " It is hard always trying to fit everything I need to into my schedule so I built something that automatically finds the spaces in your schedule to fit in what you need. ",            // What's slow, broken or missing, and for whom?
   howIFoundIt: "I work two jobs and take 18 credits, so it is hard for me to find those times where I can fit in my workouts, meals, or free time. I constantly overbook myself by accident, so this was to make my life as easy as I could. ",        // What you noticed, and how you know it's real.
-  whatFixedLooksLike: " My family and friends who use google calendar tested it out and found it to be helpful for them.", // How you'd know the solution worked.
+  whatFixedLooksLike: " My family and friends who use google calendar tested it out and said that it helped them reduce stress with planning. ", // How you'd know the solution worked. 
 
   // DID IT WORK?
   whoUsedIt: "My sisters, mom, best friend, and I all used it. We linked our google calendars and put in different events to see what we could fit into our schedules for break.",          // Who used it, and how?
