@@ -20,17 +20,17 @@ window.MY_WORDS = {
   liveTool: "https://plan4-me.vercel.app",
 
   // THE PROBLEM: three lines
-  problem: "",            // What's slow, broken or missing, and for whom?
-  howIFoundIt: "",        // What you noticed, and how you know it's real.
-  whatFixedLooksLike: "", // How you'd know the solution worked.
+  problem: " I hate trying to find how to fit everything into my schedule so I built something that automatically finds the spaces in your schedule to fit in what you need. ",            // What's slow, broken or missing, and for whom?
+  howIFoundIt: "I work two jobs and take 18 credits, so it is hard for me to find those times where I can fit in my workouts, meals, or free time. I constantly overbook myself by accident, so this was to make my life as easy as I could. ",        // What you noticed, and how you know it's real.
+  whatFixedLooksLike: "I put in one of my busiest weeks this semester and Plan4Me helped me see where I could have fit certain things in. Letting me know for the future that it is something I can rely on to help.", // How you'd know the solution worked.
 
   // DID IT WORK?
-  whoUsedIt: "",          // Who used it, and how?
-  didItFixIt: "",         // Did it fix the problem? What happened?
-  whatIChanged: "",       // What you changed after testing.
+  whoUsedIt: "I used it and so did my best friend from home. We linked our google calendars and put in different events to see what we could fit into our schedules for break.",          // Who used it, and how?
+  didItFixIt: "Yes! Because we both have very busy schedules, it found us the best times for us to hangout",         // Did it fix the problem? What happened?
+  whatIChanged: "I altered it to give multiple options for you to choose from.",       // What you changed after testing.
 
   // TAKEAWAYS (second presentation slide)
-  madeMeThink: "",        // What did this make you think?
-  biggestLesson: "",      // The biggest lesson
-  hardestPart: "",        // The hardest part, and how you got through it
+  madeMeThink: "During this I had to think about all of the meticulous things that come with planning a schedule. I also had to pivot my plan multiple times to be able to format my site how I needed to. ",        // What did this make you think?
+  biggestLesson: "How to problem solve and perservere through challenges that I did not know how to over come. ",      // The biggest lesson
+  hardestPart: "Personally, I have never been able to utilize technology this complexly, so this project and class pushed me to build something I never thought that I could. What helped me through was the satisfaction that would come with finishing this project.",        // The hardest part, and how you got through it
 };
