@@ -20,7 +20,7 @@ window.MY_WORDS = {
   liveTool: "https://plan4-me.vercel.app",
 
   // THE PROBLEM: three lines
-  problem: " I hate trying to find how to fit everything into my schedule so I built something that automatically finds the spaces in your schedule to fit in what you need. ",            // What's slow, broken or missing, and for whom?
+  problem: " It is hard always trying to fit everything I need to into my schedule so I built something that automatically finds the spaces in your schedule to fit in what you need. ",            // What's slow, broken or missing, and for whom?
   howIFoundIt: "I work two jobs and take 18 credits, so it is hard for me to find those times where I can fit in my workouts, meals, or free time. I constantly overbook myself by accident, so this was to make my life as easy as I could. ",        // What you noticed, and how you know it's real.
   whatFixedLooksLike: "I put in one of my busiest weeks this semester and Plan4Me helped me see where I could have fit certain things in. Letting me know for the future that it is something I can rely on to help.", // How you'd know the solution worked.
 
