@@ -7,7 +7,7 @@
       el.textContent = value;
       el.classList.remove("todo");
     } else if (!el.textContent.trim()) {
-      el.textContent = "Write this in your own words in docs/my-words.js";
+      el.textContent = " I hate trying to find how to fit everything into my schedule so I built something that automatically finds the spaces in your schedule to fit in what you need.";
       el.classList.add("todo");
     }
   });
