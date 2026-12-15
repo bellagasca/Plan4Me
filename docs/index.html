@@ -3,114 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Plan4Me · Bella Gasca · BMIS 235 Final</title>
-  <meta name="description" content="Plan4Me: a calm scheduling assistant that finds real time in your calendar for the things you need to do.">
+  <title>Presentation · Plan4Me · Bella Gasca</title>
+  <meta name="robots" content="noindex, nofollow">
   <link rel="icon" href="img/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
   <style>
-    header.top { padding: 22px 0; }
-    header.top .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-    .logo { display: inline-flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 1.25rem; color: var(--ink); text-decoration: none; }
-    .logo-mark { width: 32px; height: 32px; }
-    section.block { padding: 56px 0; }
-    section.block + section.block { border-top: 1px solid var(--line); }
-    section h2, .page-title { font-size: clamp(2rem, 5vw, 2.8rem); margin: 8px 0 28px; }
-    .problem-lines { display: grid; gap: 14px; }
-    .line { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; }
-    .line strong { display: block; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mist-700); margin-bottom: 6px; }
-    .line p { font-size: 1.1rem; }
-    .lead { font-size: 1.15rem; color: var(--muted); max-width: 680px; }
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 28px 0; }
-    .feature { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
-    .feature h3 { font-size: 1.2rem; margin-bottom: 6px; }
-    .feature p { color: var(--muted); font-size: 0.95rem; }
-    .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; margin-top: 28px; }
-    figure { background: var(--paper); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
-    figure img { border-bottom: 1px solid var(--line); }
-    figcaption { padding: 12px 16px; font-size: 0.9rem; color: var(--muted); }
-    .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-    .did { display: grid; gap: 14px; }
-    footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 0.95rem; }
-    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
-    footer .name { color: var(--ink); font-weight: 600; }
+    /* One slide per section; #takeaways is the second slide. */
+    body { min-height: 100vh; background: radial-gradient(1200px 600px at 0% 0%, var(--mist-100), transparent 60%), radial-gradient(1000px 600px at 100% 100%, var(--lilac-100), transparent 60%), var(--cream); }
+    .slide { min-height: 100vh; display: flex; flex-direction: column; padding: clamp(24px, 4vw, 56px); max-width: 1280px; margin: 0 auto; }
+    .slide + .slide { display: none; }
+    .slide:target { display: flex; }
+    .slide:target ~ .slide, body:has(.slide + .slide:target) .slide:first-of-type { display: none; }
+    .slide-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    .name { font-family: var(--serif); font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.1; }
+    .course { color: var(--muted); font-size: 1rem; }
+    .grid { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr; gap: clamp(20px, 3vw, 40px); align-items: center; margin-top: clamp(20px, 4vh, 48px); }
+    .problem { display: grid; gap: 16px; }
+    .pline { background: rgba(255,255,255,0.85); border: 1px solid var(--line); border-radius: 22px; padding: 18px 22px; }
+    .pline strong { display: block; font-size: 0.78rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mist-700); margin-bottom: 6px; }
+    .pline p { font-size: clamp(1rem, 1.6vw, 1.25rem); }
+    .cards { display: grid; gap: 18px; }
+    .card { display: block; text-decoration: none; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 26px; padding: clamp(22px, 3vw, 34px); box-shadow: 0 1px 2px rgb(43 46 59 / 0.04), 0 12px 32px -16px rgb(43 46 59 / 0.18); transition: transform 0.2s, border-color 0.2s; }
+    .card:hover { transform: translateY(-3px); border-color: #c3b8ee; }
+    .card h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); }
+    .card p { color: var(--muted); margin-top: 6px; }
+    .card.solution { background: linear-gradient(135deg, #ffffff 0%, var(--lilac-50) 100%); }
+    .card .tag { display: inline-block; margin-bottom: 10px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lilac-700); }
+    .takeaways { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-content: center; margin-top: 32px; }
+    .takeaways .pline p { font-size: clamp(1rem, 1.5vw, 1.2rem); }
+    .back { margin-top: 28px; }
+    @media (max-width: 820px) { .grid, .takeaways { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <header class="top">
-    <div class="wrap">
-      <a class="logo" href="./" aria-label="Plan4Me home">
-        <img class="logo-mark" src="img/icon.svg" alt="">
-        Plan4Me
-      </a>
-      <a class="btn btn-secondary" href="presentation.html">Presentation →</a>
+  <!-- Slide 1: the hub -->
+  <section class="slide" id="home" aria-label="Home slide">
+    <div class="slide-top">
+      <h1 class="name" data-word="name">Bella Gasca</h1>
+      <p class="course" data-word="course">BMIS 235 · Final Project</p>
     </div>
-  </header>
-
-  <main>
-    <!-- THE PROBLEM (top) -->
-    <section class="block" id="problem">
-      <div class="wrap">
-        <p class="eyebrow">Plan4Me · BMIS 235 Final Project</p>
-        <h1 class="page-title">The problem</h1>
-        <div class="problem-lines">
-          <div class="line"><strong>The problem:</strong><p data-word="problem"></p></div>
-          <div class="line"><strong>How I found it:</strong><p data-word="howIFoundIt"></p></div>
-          <div class="line"><strong>What “fixed” looks like:</strong><p data-word="whatFixedLooksLike"></p></div>
-        </div>
+    <div class="grid">
+      <div class="problem">
+        <div class="pline"><strong>The problem</strong><p data-word="problem"></p></div>
+        <div class="pline"><strong>How I found it</strong><p data-word="howIFoundIt"></p></div>
+        <div class="pline"><strong>What “fixed” looks like</strong><p data-word="whatFixedLooksLike"></p></div>
       </div>
-    </section>
-
-    <!-- THE SOLUTION -->
-    <section class="block" id="solution">
-      <div class="wrap">
-        <p class="eyebrow">The solution</p>
-        <h2>Plan4Me: tell it what you need to do, it finds the time.</h2>
-        <p class="lead">
-          Plan4Me is a web app that reads your real calendar, understands tasks typed in plain language,
-          and suggests the best open time for each one, with the reasons why. Nothing goes on your plan until you approve it.
-        </p>
-        <div class="cta">
-          <a class="btn btn-primary" data-live-link href="https://plan4-me.vercel.app">Open Plan4Me →</a>
-          <a class="btn btn-secondary" href="https://github.com/bellagasca/Plan4Me">Code on GitHub</a>
-        </div>
-
-        <div class="features">
-          <div class="feature"><h3>Connects your calendar</h3><p>Paste your Google Calendar (or Apple Calendar) private link. Plan4Me reads your events; the link is stored encrypted.</p></div>
-          <div class="feature"><h3>Just say it</h3><p>Type “I need three hours for my research paper by Sunday” and it fills in the length, deadline and days for you to check.</p></div>
-          <div class="feature"><h3>Finds real time</h3><p>Ranks open times using your breaks, working hours, workout time, daily limit and free time, and explains each pick.</p></div>
-          <div class="feature"><h3>Keeps the plan honest</h3><p>Spots clashes and missed sessions, suggests new times, and adds approved times to your calendar in one click.</p></div>
-        </div>
-
-        <div class="shots">
-          <figure><img src="img/request.jpg" alt="Add a Task page: a typed request turned into a task with length and deadline filled in" loading="lazy" width="1000" height="879"><figcaption>A plain-language request becomes a task to review.</figcaption></figure>
-          <figure><img src="img/suggestions.jpg" alt="Assistant page showing three ranked time suggestions with reasons and approve buttons" loading="lazy" width="1000" height="977"><figcaption>Ranked suggestions, each with its reasons.</figcaption></figure>
-          <figure><img src="img/replan.jpg" alt="Needs your attention panel showing a clash, the old time crossed out and new options" loading="lazy" width="1000" height="625"><figcaption>When plans change, it proposes a fix for you to approve.</figcaption></figure>
-          <figure><img src="img/calendar.jpg" alt="Week calendar with events and an approved Plan4Me session" loading="lazy" width="1000" height="879"><figcaption>Approved times appear on the calendar.</figcaption></figure>
-        </div>
+      <div class="cards">
+        <a class="card solution" data-live-link href="https://plan4-me.vercel.app">
+          <span class="tag">Live tool</span>
+          <h2>The solution →</h2>
+          <p>Plan4Me: tell it what you need to do, it finds the time.</p>
+        </a>
+        <a class="card" href="#takeaways">
+          <span class="tag">Reflection</span>
+          <h2>Takeaways →</h2>
+          <p>What I learned, and what was hardest.</p>
+        </a>
       </div>
-    </section>
-
-    <!-- DID IT WORK? -->
-    <section class="block" id="did-it-work">
-      <div class="wrap">
-        <p class="eyebrow">Did it work?</p>
-        <h2>Did it work?</h2>
-        <div class="did">
-          <div class="line"><strong>Who used it, and how:</strong><p data-word="whoUsedIt"></p></div>
-          <div class="line"><strong>Did it fix the problem?</strong><p data-word="didItFixIt"></p></div>
-          <div class="line"><strong>What I changed after testing:</strong><p data-word="whatIChanged"></p></div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- YOUR NAME (footer) -->
-  <footer>
-    <div class="wrap">
-      <p>Made by <span class="name" data-word="name">Bella Gasca</span> · <span data-word="course">BMIS 235 · Final Project</span></p>
-      <p><a href="presentation.html">Presentation</a> · <a data-live-link href="https://plan4-me.vercel.app">Live tool</a> · <a href="https://github.com/bellagasca/Plan4Me">GitHub</a></p>
     </div>
-  </footer>
+  </section>
+
+  <!-- Slide 2: takeaways -->
+  <section class="slide" id="takeaways" aria-label="Takeaways slide">
+    <div class="slide-top">
+      <h1 class="name">Takeaways</h1>
+      <p class="course" data-word="name">Bella Gasca</p>
+    </div>
+    <div class="takeaways">
+      <div class="pline"><strong>What did this make you think?</strong><p data-word="madeMeThink"></p></div>
+      <div class="pline"><strong>The biggest lesson</strong><p data-word="biggestLesson"></p></div>
+      <div class="pline"><strong>The hardest part</strong><p data-word="hardestPart"></p></div>
+    </div>
+    <p class="back"><a class="btn btn-secondary" href="#home">← Back to home</a></p>
+  </section>
 
   <script src="my-words.js"></script>
   <script src="words.js"></script>

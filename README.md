@@ -4,11 +4,10 @@
 
 | | Link |
 | --- | --- |
-| 🌐 Project site (home page + presentation) | https://bellagasca.github.io/Plan4Me/ |
-| 🎤 Presentation | https://bellagasca.github.io/Plan4Me/presentation.html |
+| 🎤 Presentation | https://bellagasca.github.io/Plan4Me/ |
 | 🛠️ Live tool (the solution) | https://plan4-me.vercel.app |
 
-The project site is plain HTML in [`docs/`](docs/) (no build step). The home page follows the required order: **The problem → The solution → Did it work? → name**. The problem statement, "Did it work?" and takeaways are written by me in [`docs/my-words.js`](docs/my-words.js), which both pages read.
+The presentation is plain HTML in [`docs/`](docs/) (no build step). The problem statement and takeaways are written by me in [`docs/my-words.js`](docs/my-words.js).
 
 ## About the app
 
