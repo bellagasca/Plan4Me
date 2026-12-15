@@ -1,8 +1,20 @@
 # Plan4Me
 
+**BMIS 235 Final Project · Bella Gasca**
+
+| | Link |
+| --- | --- |
+| 🌐 Project site (home page + presentation) | https://bellagasca.github.io/Plan4Me/ |
+| 🎤 Presentation | https://bellagasca.github.io/Plan4Me/presentation.html |
+| 🛠️ Live tool (the solution) | https://plan4-me.vercel.app |
+
+The project site is plain HTML in [`docs/`](docs/) (no build step). The home page follows the required order: **The problem → The solution → Did it work? → name**. The problem statement, "Did it work?" and takeaways are written by me in [`docs/my-words.js`](docs/my-words.js), which both pages read.
+
+## About the app
+
 A calm scheduling assistant. Tell it what you need to do, and it reads your calendar and finds the best time, leaving room for breaks, rest and life.
 
-Built with Next.js, TypeScript and Tailwind CSS. Google Calendar, Supabase and an AI API are added in later stages.
+Built with Next.js, TypeScript, Tailwind CSS and Supabase, hosted on Vercel. It reads Google or Apple calendars through a private link, and its task understanding and scheduling use its own logic (no paid AI service).
 
 ## Build stages
 

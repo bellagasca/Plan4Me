@@ -1,0 +1,32 @@
+/* Plan4Me course site: same calm palette as the app (cream, mist blue, lavender). */
+:root {
+  --cream: #fbf8f3;
+  --paper: #ffffff;
+  --ink: #2b2e3b;
+  --muted: #65697a;
+  --line: #ece7df;
+  --mist-100: #e3eefb;
+  --mist-700: #3a6299;
+  --lilac-50: #f5f3fd;
+  --lilac-100: #ece8fa;
+  --lilac-600: #6d5bb8;
+  --lilac-700: #5d4da3;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--cream); color: var(--ink); -webkit-font-smoothing: antialiased; }
+body { font-family: var(--sans); line-height: 1.6; }
+a { color: var(--lilac-700); text-underline-offset: 4px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--lilac-600); outline-offset: 3px; border-radius: 6px; }
+img { max-width: 100%; display: block; }
+.wrap { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+.eyebrow { font-size: 0.8rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lilac-700); }
+h1, h2, h3 { font-family: var(--serif); font-weight: 400; letter-spacing: -0.01em; line-height: 1.15; }
+.todo { color: #5c606f; font-style: italic; background: repeating-linear-gradient(45deg, #f6f4ef, #f6f4ef 6px, #f1eee8 6px, #f1eee8 12px); padding: 2px 8px; border-radius: 6px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; padding: 12px 22px; font-weight: 600; font-size: 0.95rem; text-decoration: none; transition: transform 0.2s, background 0.2s; }
+.btn-primary { background: var(--ink); color: var(--cream); }
+.btn-primary:hover { transform: translateY(-1px); background: #1f2230; }
+.btn-secondary { background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+.btn-secondary:hover { border-color: #c3b8ee; background: var(--lilac-50); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

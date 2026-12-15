@@ -1,0 +1,9 @@
+{
+  // Cloudflare: publishes the course site in docs/ (plain HTML, no build step)
+  // to plan4me.<your-account>.workers.dev. The Plan4Me app itself runs on Vercel.
+  "name": "plan4me",
+  "compatibility_date": "2025-12-01",
+  "assets": {
+    "directory": "./docs"
+  }
+}

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Presentation · Plan4Me · Bella Gasca</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="site.css">
+  <style>
+    /* One slide per section; #takeaways is the second slide. */
+    body { min-height: 100vh; background: radial-gradient(1200px 600px at 0% 0%, var(--mist-100), transparent 60%), radial-gradient(1000px 600px at 100% 100%, var(--lilac-100), transparent 60%), var(--cream); }
+    .slide { min-height: 100vh; display: flex; flex-direction: column; padding: clamp(24px, 4vw, 56px); max-width: 1280px; margin: 0 auto; }
+    .slide + .slide { display: none; }
+    .slide:target { display: flex; }
+    .slide:target ~ .slide, body:has(.slide + .slide:target) .slide:first-of-type { display: none; }
+    .slide-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    .name { font-family: var(--serif); font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.1; }
+    .course { color: var(--muted); font-size: 1rem; }
+    .grid { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr; gap: clamp(20px, 3vw, 40px); align-items: center; margin-top: clamp(20px, 4vh, 48px); }
+    .problem { display: grid; gap: 16px; }
+    .pline { background: rgba(255,255,255,0.85); border: 1px solid var(--line); border-radius: 22px; padding: 18px 22px; }
+    .pline strong { display: block; font-size: 0.78rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mist-700); margin-bottom: 6px; }
+    .pline p { font-size: clamp(1rem, 1.6vw, 1.25rem); }
+    .cards { display: grid; gap: 18px; }
+    .card { display: block; text-decoration: none; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 26px; padding: clamp(22px, 3vw, 34px); box-shadow: 0 1px 2px rgb(43 46 59 / 0.04), 0 12px 32px -16px rgb(43 46 59 / 0.18); transition: transform 0.2s, border-color 0.2s; }
+    .card:hover { transform: translateY(-3px); border-color: #c3b8ee; }
+    .card h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); }
+    .card p { color: var(--muted); margin-top: 6px; }
+    .card.solution { background: linear-gradient(135deg, #ffffff 0%, var(--lilac-50) 100%); }
+    .card .tag { display: inline-block; margin-bottom: 10px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lilac-700); }
+    .takeaways { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-content: center; margin-top: 32px; }
+    .takeaways .pline p { font-size: clamp(1rem, 1.5vw, 1.2rem); }
+    .back { margin-top: 28px; }
+    @media (max-width: 820px) { .grid, .takeaways { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <!-- Slide 1: the hub -->
+  <section class="slide" id="home" aria-label="Home slide">
+    <div class="slide-top">
+      <h1 class="name" data-word="name">Bella Gasca</h1>
+      <p class="course" data-word="course">BMIS 235 · Final Project</p>
+    </div>
+    <div class="grid">
+      <div class="problem">
+        <div class="pline"><strong>The problem</strong><p data-word="problem"></p></div>
+        <div class="pline"><strong>How I found it</strong><p data-word="howIFoundIt"></p></div>
+        <div class="pline"><strong>What “fixed” looks like</strong><p data-word="whatFixedLooksLike"></p></div>
+      </div>
+      <div class="cards">
+        <a class="card solution" data-live-link href="https://plan4-me.vercel.app">
+          <span class="tag">Live tool</span>
+          <h2>The solution →</h2>
+          <p>Plan4Me: tell it what you need to do, it finds the time.</p>
+        </a>
+        <a class="card" href="#takeaways">
+          <span class="tag">Reflection</span>
+          <h2>Takeaways →</h2>
+          <p>What I learned, and what was hardest.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 2: takeaways -->
+  <section class="slide" id="takeaways" aria-label="Takeaways slide">
+    <div class="slide-top">
+      <h1 class="name">Takeaways</h1>
+      <p class="course" data-word="name">Bella Gasca</p>
+    </div>
+    <div class="takeaways">
+      <div class="pline"><strong>What did this make you think?</strong><p data-word="madeMeThink"></p></div>
+      <div class="pline"><strong>The biggest lesson</strong><p data-word="biggestLesson"></p></div>
+      <div class="pline"><strong>The hardest part</strong><p data-word="hardestPart"></p></div>
+    </div>
+    <p class="back"><a class="btn btn-secondary" href="#home">← Back to home</a></p>
+  </section>
+
+  <script src="my-words.js"></script>
+  <script src="words.js"></script>
+</body>
+</html>
