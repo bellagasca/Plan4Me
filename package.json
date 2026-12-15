@@ -5,7 +5,7 @@
   "description": "An AI scheduling assistant that finds the best time for your tasks.",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build.mjs",
     "start": "next start",
     "typecheck": "tsc --noEmit"
   },
